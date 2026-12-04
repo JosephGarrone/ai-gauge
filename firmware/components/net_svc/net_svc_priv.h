@@ -42,3 +42,20 @@ typedef void (*net_svc_ota_progress_cb_t)(uint8_t percent);
  */
 esp_err_t net_svc_http_write_image(const uint8_t *image, size_t len,
                                    net_svc_ota_progress_cb_t progress, char *why, size_t why_len);
+
+/*
+ * A pushed image (POST /api/ota) reports through the update status, so the screen shows it as it
+ * does a GitHub install. Called on the HTTP server task.
+ */
+
+/** Claim the update status for a push of @p version. False if an update is already under way. */
+bool net_svc_update_push_begin(const char *version);
+
+/** Upload progress, 0-100. */
+void net_svc_update_push_progress(uint8_t percent);
+
+/** All bytes are written; the image is being checked and made the boot partition. */
+void net_svc_update_push_installing(void);
+
+/** The push ended: rebooting if @p ok, otherwise failed because of @p why. */
+void net_svc_update_push_end(bool ok, const char *why);

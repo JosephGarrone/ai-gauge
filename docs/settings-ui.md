@@ -53,6 +53,20 @@ at the display's full brightness; [networking.md](networking.md#the-obd-display-
 The Faces and Display screenshots predate the settings added on 2026-11-27, and both pages now
 scroll; retake them on hardware.
 
+## The update screen
+
+While firmware is being installed, by either path, the whole panel shows the update instead of
+the dial or settings ([ADR 0017](adr/0017-pushed-updates-with-progress-screen.md)): a 270° ring
+filling with the percentage, "UPDATING FIRMWARE" above it and the phase and version under it
+("Receiving" an image pushed to `POST /api/ota`, as the OBD Display does; "Downloading" from
+GitHub; "Installing"; "Restarting..."). It sits on `lv_layer_top()` above the engine-off screen,
+at the normal brightness, and swallows taps. A failure turns it amber with "UPDATE FAILED" and the
+reason for 5 s, then whatever it covered returns. Code: `app_ui_show_update()` in `app_ui.c`,
+driven by `update_screen_timer_cb` in `app_main.c` from `net_svc_update_get_status()`. It is
+built when an update starts and deleted after, so it holds no RAM at rest. **No screenshot yet**:
+`/api/screenshot` cannot run during a push (the HTTP task is busy with the upload); take one on
+the glass, or during a GitHub install.
+
 ## Rules for changing it
 
 - **Check it on the glass.** Take screenshots with `gauge_remote.py HOST shot out.png`: they are

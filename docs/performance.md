@@ -559,6 +559,16 @@ on every 5 ms sample, which redrew its box at the full frame rate (66 fps, 5.1% 
 It now compares first, as the number path always did: an invalid face settles to the trend strip's
 3 repaints a second.
 
+### Update screen (ADR 0017), 2026-12-04: not yet measured
+
+The full-screen update display is built only while an update runs (five LVGL objects, ~1.5 KB of
+internal RAM by the ~300 B-a-widget rule, freed when it closes). At rest it adds one 200 ms LVGL
+timer (a small internal allocation) and ~60 B of `.bss`; `GET /api/update`'s reply buffer grew by
+128 B on the `httpd` stack. No board was reachable, so none of this is measured. Owed: the
+`app_main: running` line (internal free, largest DMA block) against the last figures above, the
+lowest internal free and `httpd_stack_min` from `/api/status` after a push, and the dial's frame
+rate after a failed push (while the screen is up the dial is hidden, so its rate does not matter).
+
 ### Not yet measured
 - An arc face in the car, against real sensor noise at a zone edge.
 - A pixel-shift step on its own, and the trend at its 30 s window (the measurement below used the

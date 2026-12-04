@@ -758,10 +758,13 @@ static void update_status_refresh(void)
                  u.latest);
         break;
     case NET_SVC_UPDATE_DOWNLOADING:
-        snprintf(text, sizeof(text), "Downloading %s  %u%%", u.latest, (unsigned)u.progress);
+        snprintf(text, sizeof(text), "Downloading %s  %u%%", u.target, (unsigned)u.progress);
+        break;
+    case NET_SVC_UPDATE_RECEIVING:
+        snprintf(text, sizeof(text), "Receiving %s  %u%%", u.target, (unsigned)u.progress);
         break;
     case NET_SVC_UPDATE_INSTALLING:
-        snprintf(text, sizeof(text), "Installing %s  %u%%", u.latest, (unsigned)u.progress);
+        snprintf(text, sizeof(text), "Installing %s  %u%%", u.target, (unsigned)u.progress);
         break;
     case NET_SVC_UPDATE_REBOOTING:
         snprintf(text, sizeof(text), "Installed. Restarting...");
@@ -803,6 +806,62 @@ static void on_firmware_tap(void)
         ESP_LOGW(TAG, "update check refused (no connection, or busy)");
     }
     update_status_refresh();
+}
+
+/*
+ * The full-screen update display, for both ways an image arrives: pushed to POST /api/ota (the OBD
+ * Display updates gauges that way) and the GitHub install. net_svc publishes the state; this draws
+ * it, on the LVGL task. A failure stays up for a few seconds, then the screen goes back to what it
+ * covered; the running firmware is untouched.
+ */
+#define UPDATE_SCREEN_TICK_MS 200
+#define UPDATE_FAIL_SHOW_MS   5000
+
+static void update_screen_timer_cb(lv_timer_t *t)
+{
+    (void)t;
+    static bool    shown;
+    static int64_t fail_until_us;
+
+    net_svc_update_status_t u;
+    net_svc_update_get_status(&u);
+
+    const char *phase = NULL;
+    switch (u.state) {
+    case NET_SVC_UPDATE_RECEIVING:   phase = "Receiving";   break;
+    case NET_SVC_UPDATE_DOWNLOADING: phase = "Downloading"; break;
+    case NET_SVC_UPDATE_INSTALLING:  phase = "Installing";  break;
+    case NET_SVC_UPDATE_REBOOTING:   phase = "Restarting...";  break;
+    default:                         break;
+    }
+
+    char detail[2 * NET_SVC_UPDATE_MESSAGE_LEN];
+    if (phase != NULL) {
+        fail_until_us = 0;
+        shown         = true;
+        bool restarting = u.state == NET_SVC_UPDATE_REBOOTING;
+        snprintf(detail, sizeof(detail), "%s\n%s", phase, u.target);
+        app_ui_show_update("UPDATING FIRMWARE", detail, restarting ? 100 : u.progress, false);
+        return;
+    }
+
+    if (shown && u.state == NET_SVC_UPDATE_FAILED) {
+        int64_t now = esp_timer_get_time();
+        if (fail_until_us == 0) {
+            fail_until_us = now + (int64_t)UPDATE_FAIL_SHOW_MS * 1000;
+            snprintf(detail, sizeof(detail), "%s", u.message[0] ? u.message : "unknown error");
+            app_ui_show_update("UPDATE FAILED", detail, -1, true);
+        }
+        if (now < fail_until_us) {
+            return;
+        }
+    }
+
+    if (shown) {
+        shown         = false;
+        fail_until_us = 0;
+        app_ui_hide_update();
+    }
 }
 
 /* Keeps the settings page's network and update lines current. Runs on the LVGL task. */
@@ -1182,6 +1241,7 @@ void app_main(void)
 #endif
 
     lv_timer_create(network_status_timer_cb, 1000, NULL);
+    lv_timer_create(update_screen_timer_cb, UPDATE_SCREEN_TICK_MS, NULL);
 
     ui_watchdog_start();
 

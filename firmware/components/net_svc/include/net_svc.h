@@ -171,6 +171,7 @@ typedef enum {
     NET_SVC_UPDATE_INSTALLING,  /**< Writing flash; progress 0-100. */
     NET_SVC_UPDATE_REBOOTING,
     NET_SVC_UPDATE_FAILED,      /**< message says why. The running firmware is untouched. */
+    NET_SVC_UPDATE_RECEIVING,   /**< An image pushed to POST /api/ota; progress is the upload. */
 } net_svc_update_state_t;
 
 #define NET_SVC_UPDATE_VERSION_LEN 32
@@ -181,6 +182,8 @@ typedef struct {
     char    latest[NET_SVC_UPDATE_VERSION_LEN];  /**< Newest release's version, "" if unknown. */
     uint8_t progress;                            /**< Percent, while downloading or installing. */
     char    message[NET_SVC_UPDATE_MESSAGE_LEN]; /**< Why it failed, or "". */
+    /** Version being installed, by either path (GitHub or a push); "" before the first install. */
+    char    target[NET_SVC_UPDATE_VERSION_LEN];
 } net_svc_update_status_t;
 
 /**
@@ -201,7 +204,13 @@ esp_err_t net_svc_update_check(void);
  */
 esp_err_t net_svc_update_install(void);
 
-/** @brief Current update state. Safe from any task. */
+/**
+ * @brief Current update state. Safe from any task.
+ *
+ * Covers both ways an image arrives: the GitHub install (downloading, installing, rebooting) and
+ * an image pushed to `POST /api/ota` (receiving, installing, rebooting), so one on-screen display
+ * can follow either. A push that fails leaves the state failed, like a failed install.
+ */
 void net_svc_update_get_status(net_svc_update_status_t *out);
 
 /** @brief Short word for a state, as `GET /api/update` reports it, e.g. "available". */

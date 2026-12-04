@@ -95,6 +95,7 @@ the architecture:
 | [0014](docs/adr/0014-glanceable-burn-in-aware-dial.md) | Glance-sized, burn-in-aware dial: user number format over the face (per-unit decimals, EGT to 10°), 80 px digits-only readout font, `<trend>` sparkline element (window is a setting), peak figure and fps badge off, dimmed static artwork, pixel shift, engine-off screen from ignition volts | Read from the A-pillar at a glance; the AMOLED wears where artwork never moves |
 | [0015](docs/adr/0015-obd-display-link.md) | OBD Display link: the display's 1 Hz UDP beacon (brightness) on 5005; the gauge answers its source on 5006 every 100 ms with its face's channel and sensor readings; the display feeds a catalog-id channel as ordinary telemetry. JSON, no configuration. Telemetry task stack in PSRAM | Discovery without mDNS or addresses; one socket and task, no new internal RAM; old and new ends coexist |
 | [0016](docs/adr/0016-arc-fill-faces.md) | Modern faces: an `<arc>` element (lit fill, glow, head bar, lit ticks), `needle style="none"`, negative sweep, `radius` on bands and ticks. The fill is drawn into the face buffer from per-pixel PSRAM planes, repainting only the slice the value moved through; the fade is fixed to the scale; a zone recolours the whole fill at most 4×/s | A filled arc's box is the whole dial; LVGL arcs per frame or a head-relative fade would redraw most of the screen every frame |
+| [0017](docs/adr/0017-pushed-updates-with-progress-screen.md) | The OBD Display updates gauges by pushing the latest release to the existing `POST /api/ota`; a push reports through the update status (`receiving`), and one full-screen update display (ring, percent, phase, version; built on demand on `lv_layer_top()`) shows it and the GitHub install | In the car the gauge may have no internet on the display's hotspot; HTTP OTA already validates; a UDP control message would add nothing |
 
 ---
 
@@ -195,7 +196,10 @@ panel, so a flush fault (green/white noise) needs the serial log. A screenshot d
 don't take them while measuring.
 
 **Updates:** a `v*` tag publishes a release that every gauge on WiFi will offer to install
-([ADR 0010](docs/adr/0010-github-release-updates.md)). Tag only builds that have booted on a board.
+([ADR 0010](docs/adr/0010-github-release-updates.md)), and that the OBD Display pushes to every
+gauge it links with ([ADR 0017](docs/adr/0017-pushed-updates-with-progress-screen.md)). Tag only
+builds that have booted on a board. Keep `POST /api/ota`'s reply and the link report's `fw`
+stable: the display depends on both.
 
 ### Measuring performance
 

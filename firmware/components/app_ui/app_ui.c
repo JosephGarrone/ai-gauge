@@ -96,6 +96,13 @@ static struct {
     lv_timer_t *peek_timer;     /**< A tap shows the dial for a while; this brings the screen back. */
     lv_point_t      press_at;  /**< Where the current touch on the dial began. */
 
+    /* Firmware update screen, on lv_layer_top() above everything. Exists only while shown. */
+    lv_obj_t   *upd_screen;
+    lv_obj_t   *upd_arc;
+    lv_obj_t   *upd_title;
+    lv_obj_t   *upd_percent;
+    lv_obj_t   *upd_detail;
+
     gauge_render_alert_cb_t alert_cb;
     void                   *alert_cb_user;
 
@@ -315,8 +322,10 @@ static void off_screen_hide(void)
         lv_obj_delete(s.off_screen);
         s.off_screen = NULL;
         s.off_notice = NULL;
-        lv_obj_remove_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
-        bsp_display_brightness_set(app_ui_panel_brightness());
+        if (s.upd_screen == NULL) { /* the update screen keeps the dial hidden while it is up */
+            lv_obj_remove_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
+            bsp_display_brightness_set(app_ui_panel_brightness());
+        }
     }
 }
 
@@ -336,7 +345,8 @@ static void off_screen_tapped_cb(lv_event_t *e)
 
 static void off_screen_show(void)
 {
-    if (s.off_screen != NULL || s.peek_timer != NULL) {
+    /* Not over an update in progress: it shows on the next engine tick after the update screen. */
+    if (s.off_screen != NULL || s.peek_timer != NULL || s.upd_screen != NULL) {
         return;
     }
     /* An opaque cover: LVGL then repaints only it where the needle moves underneath. */
@@ -437,7 +447,7 @@ uint8_t app_ui_panel_brightness(void)
 
 void app_ui_priv_apply_brightness(void)
 {
-    if (s.off_screen == NULL) {
+    if (s.off_screen == NULL || s.upd_screen != NULL) {
         bsp_display_brightness_set(app_ui_panel_brightness());
     }
 }
@@ -452,6 +462,135 @@ void app_ui_set_link_brightness(int percent)
     s.link_bright_known = known;
     s.link_bright       = value;
     app_ui_priv_apply_brightness();
+}
+
+/* ------------------------------------------------------------- firmware update ------ */
+
+/*
+ * The firmware update screen: black, a 270-degree progress ring round the percentage, and what is
+ * happening under it. Built when an update starts and deleted when it ends, so it costs no internal
+ * RAM at rest (five objects, ~1.5KB, while shown). Opaque and above the engine-off screen; it
+ * swallows taps, and the dial underneath is hidden so only the ring and text are redrawn.
+ */
+#define UPD_COLOR_ACCENT 0x22b8ff /* the needle's cyan, as the settings pages use it */
+#define UPD_COLOR_TRACK  0x1c1c22
+#define UPD_COLOR_TEXT   0xf0f0f0
+#define UPD_COLOR_MUTED  0x8c8c96
+#define UPD_COLOR_WARN   0xffab00
+
+static lv_obj_t *upd_label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, int32_t y)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    if (l != NULL) {
+        lv_obj_set_style_text_font(l, font, LV_PART_MAIN);
+        lv_obj_set_style_text_color(l, lv_color_hex(color), LV_PART_MAIN);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+        lv_obj_align(l, LV_ALIGN_CENTER, 0, y);
+    }
+    return l;
+}
+
+static void upd_screen_create(void)
+{
+    int32_t d = LV_MIN(s.board->width_px, s.board->height_px);
+
+    s.upd_screen = lv_obj_create(lv_layer_top());
+    if (s.upd_screen == NULL) {
+        return;
+    }
+    lv_obj_remove_style_all(s.upd_screen);
+    lv_obj_set_size(s.upd_screen, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_color(s.upd_screen, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s.upd_screen, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_add_flag(s.upd_screen, LV_OBJ_FLAG_CLICKABLE); /* nothing under it takes a tap */
+
+    s.upd_arc = lv_arc_create(s.upd_screen);
+    if (s.upd_arc != NULL) {
+        int32_t size = d * 78 / 100;
+        lv_obj_set_size(s.upd_arc, size, size);
+        lv_obj_center(s.upd_arc);
+        lv_obj_remove_flag(s.upd_arc, LV_OBJ_FLAG_CLICKABLE);
+        lv_arc_set_rotation(s.upd_arc, 135);
+        lv_arc_set_bg_angles(s.upd_arc, 0, 270);
+        lv_arc_set_range(s.upd_arc, 0, 100);
+        lv_arc_set_value(s.upd_arc, 0);
+        lv_obj_set_style_arc_width(s.upd_arc, 14, LV_PART_MAIN);
+        lv_obj_set_style_arc_color(s.upd_arc, lv_color_hex(UPD_COLOR_TRACK), LV_PART_MAIN);
+        lv_obj_set_style_arc_width(s.upd_arc, 14, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(s.upd_arc, lv_color_hex(UPD_COLOR_ACCENT), LV_PART_INDICATOR);
+        lv_obj_set_style_bg_opa(s.upd_arc, LV_OPA_TRANSP, LV_PART_KNOB);
+        lv_obj_set_style_pad_all(s.upd_arc, 0, LV_PART_KNOB);
+    }
+
+    s.upd_title   = upd_label(s.upd_screen, &lv_font_montserrat_18, UPD_COLOR_MUTED, -d * 18 / 100);
+    s.upd_percent = upd_label(s.upd_screen, &lv_font_montserrat_48, UPD_COLOR_TEXT, -d * 2 / 100);
+    s.upd_detail  = upd_label(s.upd_screen, &lv_font_montserrat_20, UPD_COLOR_TEXT, d * 15 / 100);
+    if (s.upd_detail != NULL) {
+        lv_obj_set_width(s.upd_detail, d * 56 / 100);
+        lv_label_set_long_mode(s.upd_detail, LV_LABEL_LONG_WRAP);
+    }
+
+    lv_obj_add_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
+    /* Readable even over the engine-off screen, which dims the panel. */
+    bsp_display_brightness_set(app_ui_panel_brightness());
+}
+
+void app_ui_show_update(const char *title, const char *detail, int percent, bool failed)
+{
+    if (s.board == NULL) {
+        return; /* before app_ui_create() */
+    }
+    if (s.upd_screen == NULL) {
+        upd_screen_create();
+        if (s.upd_screen == NULL) {
+            return;
+        }
+    }
+
+    if (s.upd_title != NULL) {
+        lv_label_set_text(s.upd_title, title != NULL ? title : "");
+        lv_obj_set_style_text_color(s.upd_title, lv_color_hex(failed ? UPD_COLOR_WARN : UPD_COLOR_MUTED),
+                                    LV_PART_MAIN);
+    }
+    if (s.upd_percent != NULL) {
+        if (percent >= 0 && !failed) {
+            lv_label_set_text_fmt(s.upd_percent, "%d%%", percent > 100 ? 100 : percent);
+        } else {
+            lv_label_set_text(s.upd_percent, failed ? "!" : "");
+        }
+        lv_obj_set_style_text_color(s.upd_percent, lv_color_hex(failed ? UPD_COLOR_WARN : UPD_COLOR_TEXT),
+                                    LV_PART_MAIN);
+    }
+    if (s.upd_detail != NULL) {
+        lv_label_set_text(s.upd_detail, detail != NULL ? detail : "");
+    }
+    if (s.upd_arc != NULL) {
+        if (percent >= 0) {
+            lv_arc_set_value(s.upd_arc, percent > 100 ? 100 : percent);
+        }
+        lv_obj_set_style_arc_color(s.upd_arc, lv_color_hex(failed ? UPD_COLOR_WARN : UPD_COLOR_ACCENT),
+                                   LV_PART_INDICATOR);
+    }
+}
+
+void app_ui_hide_update(void)
+{
+    if (s.upd_screen == NULL) {
+        return;
+    }
+    lv_obj_delete(s.upd_screen);
+    s.upd_screen  = NULL;
+    s.upd_arc     = NULL;
+    s.upd_title   = NULL;
+    s.upd_percent = NULL;
+    s.upd_detail  = NULL;
+
+    if (s.off_screen != NULL) {
+        bsp_display_brightness_set(LV_MIN(app_settings_get()->brightness, OFF_BRIGHTNESS_MAX));
+    } else {
+        lv_obj_remove_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
+        bsp_display_brightness_set(app_ui_panel_brightness());
+    }
 }
 
 /* ------------------------------------------------------------------ dial ------------ */

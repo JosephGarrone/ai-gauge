@@ -37,7 +37,10 @@ firmware's. See [config-app.md](config-app.md).
 4. Call `pages.yml` with the tag, so the flashing page serves the new firmware.
 
 **A tag is a release to every gauge.** Gauges on WiFi find it within 12 hours and offer it on
-the settings page. `/releases/latest/` skips releases marked as pre-releases, but `release.yml`
+the settings page, and the OBD Display pushes it to every gauge it links with
+([ADR 0017](adr/0017-pushed-updates-with-progress-screen.md)). The tag `v1.2.0` makes a release
+whose `ota.json` says `"version":"1.2.0"` (the `v` is stripped) and whose image reports `1.2.0` as
+`fw`. `/releases/latest/` skips releases marked as pre-releases, but `release.yml`
 does not mark any, so a `v1.2.0-rc1` tag is offered like any other.
 
 ## `pages.yml` — the GitHub Pages site

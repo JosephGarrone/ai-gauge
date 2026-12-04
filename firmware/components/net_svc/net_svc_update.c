@@ -96,6 +96,7 @@ const char *net_svc_update_state_str(net_svc_update_state_t state)
     case NET_SVC_UPDATE_INSTALLING:  return "installing";
     case NET_SVC_UPDATE_REBOOTING:   return "rebooting";
     case NET_SVC_UPDATE_FAILED:      return "failed";
+    case NET_SVC_UPDATE_RECEIVING:   return "receiving";
     default:                         return "unknown";
     }
 }
@@ -135,10 +136,70 @@ static void set_progress(uint8_t percent)
     UNLOCK();
 }
 
+/* Writing, or about to: nothing else may start. A check is not, and a push may take over from one. */
+static bool installing(net_svc_update_state_t state)
+{
+    return state == NET_SVC_UPDATE_DOWNLOADING || state == NET_SVC_UPDATE_INSTALLING ||
+           state == NET_SVC_UPDATE_REBOOTING || state == NET_SVC_UPDATE_RECEIVING;
+}
+
 static bool busy(net_svc_update_state_t state)
 {
-    return state == NET_SVC_UPDATE_CHECKING || state == NET_SVC_UPDATE_DOWNLOADING ||
-           state == NET_SVC_UPDATE_INSTALLING || state == NET_SVC_UPDATE_REBOOTING;
+    return state == NET_SVC_UPDATE_CHECKING || installing(state);
+}
+
+/*
+ * A check's result, applied only if the check still owns the status: a push to /api/ota may have
+ * taken it over while the check was talking to GitHub. NULL @p why means success, in @p state.
+ */
+static void finish_check(net_svc_update_state_t state, const char *why)
+{
+    LOCK();
+    bool mine = u.status.state == NET_SVC_UPDATE_CHECKING;
+    if (mine) {
+        u.status.state    = why != NULL ? NET_SVC_UPDATE_FAILED : state;
+        u.status.progress = 0;
+        strlcpy(u.status.message, why != NULL ? why : "", sizeof(u.status.message));
+    }
+    UNLOCK();
+    if (mine && why != NULL) {
+        ESP_LOGW(TAG, "update check failed: %s", why);
+    }
+}
+
+/* ------------------------------------------------------------- pushed images ------- */
+
+bool net_svc_update_push_begin(const char *version)
+{
+    LOCK();
+    bool ok = !installing(u.status.state);
+    if (ok) {
+        u.status.state      = NET_SVC_UPDATE_RECEIVING;
+        u.status.progress   = 0;
+        u.status.message[0] = '\0';
+        strlcpy(u.status.target, version, sizeof(u.status.target));
+    }
+    UNLOCK();
+    return ok;
+}
+
+void net_svc_update_push_progress(uint8_t percent)
+{
+    set_progress(percent);
+}
+
+void net_svc_update_push_installing(void)
+{
+    set_state(NET_SVC_UPDATE_INSTALLING, 100);
+}
+
+void net_svc_update_push_end(bool ok, const char *why)
+{
+    if (ok) {
+        set_state(NET_SVC_UPDATE_REBOOTING, 100);
+    } else {
+        set_failed(why);
+    }
 }
 
 static bool connected(void)
@@ -314,7 +375,17 @@ static bool json_string(const char *json, const char *key, char *out, size_t out
 
 static void do_check(void)
 {
-    set_state(NET_SVC_UPDATE_CHECKING, 0);
+    LOCK();
+    bool free_to_check = !busy(u.status.state);
+    if (free_to_check) {
+        u.status.state      = NET_SVC_UPDATE_CHECKING;
+        u.status.progress   = 0;
+        u.status.message[0] = '\0';
+    }
+    UNLOCK();
+    if (!free_to_check) {
+        return;
+    }
     ESP_LOGI(TAG, "checking %s", MANIFEST_URL);
 
     char    why[NET_SVC_UPDATE_MESSAGE_LEN] = {0};
@@ -329,23 +400,23 @@ static void do_check(void)
             LOCK();
             u.status.latest[0] = '\0';
             UNLOCK();
-            set_state(NET_SVC_UPDATE_UP_TO_DATE, 0);
+            finish_check(NET_SVC_UPDATE_UP_TO_DATE, NULL);
         } else {
-            set_failed(why);
+            finish_check(NET_SVC_UPDATE_FAILED, why);
         }
         return;
     }
 
     if (len <= 0 || len >= MANIFEST_MAX) {
         close_url(client);
-        set_failed("release manifest has a bad size");
+        finish_check(NET_SVC_UPDATE_FAILED, "release manifest has a bad size");
         return;
     }
     body = heap_caps_calloc(1, (size_t)len + 1, MALLOC_CAP_SPIRAM);
     if (body == NULL || !read_all(client, (uint8_t *)body, (size_t)len, false)) {
         close_url(client);
         free(body);
-        set_failed("could not read the release manifest");
+        finish_check(NET_SVC_UPDATE_FAILED, "could not read the release manifest");
         return;
     }
     close_url(client);
@@ -356,7 +427,7 @@ static void do_check(void)
               json_string(body, "tag", tag, sizeof(tag));
     free(body);
     if (!ok) {
-        set_failed("release manifest is unreadable");
+        finish_check(NET_SVC_UPDATE_FAILED, "release manifest is unreadable");
         return;
     }
 
@@ -367,7 +438,7 @@ static void do_check(void)
     LOCK();
     strlcpy(u.status.latest, version, sizeof(u.status.latest));
     UNLOCK();
-    set_state(newer ? NET_SVC_UPDATE_AVAILABLE : NET_SVC_UPDATE_UP_TO_DATE, 0);
+    finish_check(newer ? NET_SVC_UPDATE_AVAILABLE : NET_SVC_UPDATE_UP_TO_DATE, NULL);
 
     ESP_LOGI(TAG, "latest release %s (%s); running %s: %s", version, tag, app->version,
              newer ? "update available" : "up to date");
@@ -378,6 +449,7 @@ static void do_install(void)
     char version[NET_SVC_UPDATE_VERSION_LEN];
     LOCK();
     strlcpy(version, u.status.latest, sizeof(version));
+    strlcpy(u.status.target, version, sizeof(u.status.target));
     UNLOCK();
 
     char url[URL_LEN];
@@ -473,7 +545,7 @@ static void update_task(void *arg)
             net_svc_update_status_t st;
             net_svc_update_get_status(&st);
             /* Once one is found there is nothing new to learn until it is installed. */
-            if (st.state != NET_SVC_UPDATE_AVAILABLE) {
+            if (st.state != NET_SVC_UPDATE_AVAILABLE && !busy(st.state)) {
                 do_check();
             }
             next_auto_us = esp_timer_get_time() + RECHECK_US;
@@ -496,13 +568,24 @@ esp_err_t net_svc_update_check(void)
 
 esp_err_t net_svc_update_install(void)
 {
-    net_svc_update_status_t st;
-    net_svc_update_get_status(&st);
-    if (u.task == NULL || st.state != NET_SVC_UPDATE_AVAILABLE || !connected()) {
+    if (u.task == NULL || !connected()) {
         return ESP_ERR_INVALID_STATE;
     }
-    /* Say so at once, so a second tap or request cannot queue another install behind this one. */
-    set_state(NET_SVC_UPDATE_DOWNLOADING, 0);
+    /*
+     * Say so at once, in the same step as the test, so neither a second tap nor a push to
+     * /api/ota can start another install alongside this one.
+     */
+    LOCK();
+    bool ok = u.status.state == NET_SVC_UPDATE_AVAILABLE;
+    if (ok) {
+        u.status.state    = NET_SVC_UPDATE_DOWNLOADING;
+        u.status.progress = 0;
+        strlcpy(u.status.target, u.status.latest, sizeof(u.status.target));
+    }
+    UNLOCK();
+    if (!ok) {
+        return ESP_ERR_INVALID_STATE;
+    }
     xTaskNotify(u.task, CMD_INSTALL, eSetBits);
     return ESP_OK;
 }

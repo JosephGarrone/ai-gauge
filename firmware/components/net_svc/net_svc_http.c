@@ -497,11 +497,43 @@ const esp_app_desc_t *net_svc_ota_image_desc(const uint8_t *head, size_t len, ch
     return desc;
 }
 
+/*
+ * A receive that tolerates a stall. httpd waits 5 s (recv_wait_timeout) per call; a WiFi hiccup or
+ * the sender pausing longer than that should not throw away an upload that is otherwise fine.
+ */
+#define OTA_RECV_TIMEOUTS 4 /* so ~20 s with nothing arriving ends it */
+
+static int ota_recv(httpd_req_t *req, char *buf, size_t len)
+{
+    for (int timeouts = 0;; timeouts++) {
+        int n = httpd_req_recv(req, buf, len);
+        if (n != HTTPD_SOCK_ERR_TIMEOUT || timeouts + 1 >= OTA_RECV_TIMEOUTS) {
+            return n;
+        }
+    }
+}
+
+/* Answers a failed push and says so on the screen (through the update status). */
+static esp_err_t ota_fail(httpd_req_t *req, const char *status, const char *why)
+{
+    ESP_LOGE(TAG, "OTA failed: %s", why);
+    net_svc_update_push_end(false, why);
+    return send_json_error(req, status, why);
+}
+
+/*
+ * POST /api/ota: the image is the body. It is written as it arrives, so the image never has to fit
+ * in memory, and its progress goes into the update status, which the screen shows full-screen (the
+ * OBD Display pushes releases to gauges this way; docs/networking.md, "OTA").
+ */
 static esp_err_t ota_post(httpd_req_t *req)
 {
     const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
     if (target == NULL) {
         return send_json_error(req, "500 Internal Server Error", "no OTA partition");
+    }
+    if (req->content_len == 0 || req->content_len > target->size) {
+        return send_json_error(req, "400 Bad Request", "image has a bad size");
     }
 
     ESP_LOGW(TAG, "OTA starting: %u bytes -> %s", (unsigned)req->content_len, target->label);
@@ -515,7 +547,7 @@ static esp_err_t ota_post(httpd_req_t *req)
     /* The head of the image first: it has to be checked before esp_ota_begin() erases anything. */
     size_t received = 0;
     while (received < OTA_HEAD_BYTES && received < req->content_len) {
-        int n = httpd_req_recv(req, chunk + received, OTA_CHUNK - received);
+        int n = ota_recv(req, chunk + received, OTA_CHUNK - received);
         if (n <= 0) {
             free(chunk);
             return send_json_error(req, "400 Bad Request", "upload interrupted");
@@ -524,62 +556,85 @@ static esp_err_t ota_post(httpd_req_t *req)
     }
 
     char why[96];
-    if (net_svc_ota_image_desc((const uint8_t *)chunk, received, why, sizeof(why)) == NULL) {
+    const esp_app_desc_t *desc = net_svc_ota_image_desc((const uint8_t *)chunk, received, why,
+                                                        sizeof(why));
+    if (desc == NULL) {
         free(chunk);
         ESP_LOGE(TAG, "OTA refused: %s", why);
         return send_json_error(req, "400 Bad Request", why);
     }
 
+    /*
+     * From here the screen shows the update. Refused while the gauge is installing from GitHub
+     * itself: two writers to the one spare partition would corrupt each other.
+     */
+    if (!net_svc_update_push_begin(desc->version)) {
+        free(chunk);
+        ESP_LOGE(TAG, "OTA refused: an update is already under way");
+        return send_json_error(req, "409 Conflict", "an update is already under way");
+    }
+    ESP_LOGW(TAG, "OTA image is %.32s", desc->version);
+
     esp_ota_handle_t handle = 0;
     esp_err_t err = esp_ota_begin(target, req->content_len, &handle);
     if (err != ESP_OK) {
         free(chunk);
-        return send_json_error(req, "500 Internal Server Error", esp_err_to_name(err));
+        return ota_fail(req, "500 Internal Server Error", esp_err_to_name(err));
     }
 
     /* `pending` bytes of `chunk` are received but not yet written; the head starts it off. */
-    size_t pending = received;
+    size_t  pending      = received;
+    uint8_t last_percent = 0;
     for (;;) {
         err = esp_ota_write(handle, chunk, pending);
         if (err != ESP_OK) {
             free(chunk);
             esp_ota_abort(handle);
-            return send_json_error(req, "400 Bad Request", esp_err_to_name(err));
+            return ota_fail(req, "400 Bad Request", esp_err_to_name(err));
+        }
+        uint8_t percent = (uint8_t)((uint64_t)received * 100 / req->content_len);
+        if (percent != last_percent) {
+            last_percent = percent;
+            net_svc_update_push_progress(percent);
         }
         if (received >= req->content_len) {
             break;
         }
 
-        int n = httpd_req_recv(req, chunk, OTA_CHUNK);
+        int n = ota_recv(req, chunk, OTA_CHUNK);
         if (n <= 0) {
             free(chunk);
             esp_ota_abort(handle);
             ESP_LOGE(TAG, "OTA aborted: upload ended early at %u bytes", (unsigned)received);
-            return send_json_error(req, "400 Bad Request", "upload interrupted");
+            return ota_fail(req, "400 Bad Request", "upload interrupted");
         }
         pending   = (size_t)n;
         received += (size_t)n;
     }
 
     free(chunk);
+    net_svc_update_push_installing();
 
     /* Validates the image; a bad one is rejected here, before it can be booted. */
     err = esp_ota_end(handle);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "OTA image rejected: %s", esp_err_to_name(err));
-        return send_json_error(req, "400 Bad Request", esp_err_to_name(err));
+        snprintf(why, sizeof(why), "image rejected: %s", esp_err_to_name(err));
+        return ota_fail(req, "400 Bad Request", why);
     }
 
     err = esp_ota_set_boot_partition(target);
     if (err != ESP_OK) {
-        return send_json_error(req, "500 Internal Server Error", esp_err_to_name(err));
+        return ota_fail(req, "500 Internal Server Error", esp_err_to_name(err));
     }
 
+    net_svc_update_push_end(true, NULL);
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, "{\"ok\":true,\"rebooting\":true}");
 
     ESP_LOGW(TAG, "OTA complete, restarting into %s", target->label);
-    vTaskDelay(pdMS_TO_TICKS(500)); /* let the response drain */
+    /* Lets the response drain, and the screen draw "Restarting" (it polls every 200 ms). */
+    vTaskDelay(pdMS_TO_TICKS(1000));
     esp_restart();
     return ESP_OK;
 }
@@ -692,15 +747,17 @@ static esp_err_t update_get(httpd_req_t *req)
     const esp_app_desc_t *app = esp_app_get_description();
 
     char latest[2 * NET_SVC_UPDATE_VERSION_LEN];
+    char target[2 * NET_SVC_UPDATE_VERSION_LEN];
     char message[2 * NET_SVC_UPDATE_MESSAGE_LEN];
     json_escape(u.latest, latest, sizeof(latest));
+    json_escape(u.target, target, sizeof(target));
     json_escape(u.message, message, sizeof(message));
 
-    char body[320];
+    char body[448];
     snprintf(body, sizeof(body),
-             "{\"state\":\"%s\",\"running\":\"%s\",\"latest\":\"%s\",\"progress\":%u,"
-             "\"message\":\"%s\",\"repo\":\"%s\"}",
-             net_svc_update_state_str(u.state), app ? app->version : "unknown", latest,
+             "{\"state\":\"%s\",\"running\":\"%s\",\"latest\":\"%s\",\"target\":\"%s\","
+             "\"progress\":%u,\"message\":\"%s\",\"repo\":\"%s\"}",
+             net_svc_update_state_str(u.state), app ? app->version : "unknown", latest, target,
              (unsigned)u.progress, message, CONFIG_AI_GAUGE_UPDATE_REPO);
 
     httpd_resp_set_type(req, "application/json");

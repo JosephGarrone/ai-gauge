@@ -159,6 +159,23 @@ void app_ui_set_firmware_tap_cb(app_ui_firmware_tap_cb_t cb);
  */
 void app_ui_set_update_status(const char *text);
 
+/**
+ * @brief Show or update the full-screen firmware update screen.
+ *
+ * Covers everything, the engine-off screen included, at the panel's normal brightness, until
+ * app_ui_hide_update(). Built on the first call and deleted on hide, so it costs nothing at rest.
+ * Call from the LVGL task.
+ *
+ * @param title   Top line, e.g. "UPDATING FIRMWARE".
+ * @param detail  One or two short lines under the percentage, e.g. "Receiving\n1.2.0".
+ * @param percent 0-100 for the ring and the figure; -1 leaves the ring as it is and shows no figure.
+ * @param failed  Draw as a failure: amber, "!" in place of the figure.
+ */
+void app_ui_show_update(const char *title, const char *detail, int percent, bool failed);
+
+/** @brief Remove the update screen and bring back whatever it covered. LVGL task. */
+void app_ui_hide_update(void);
+
 /* ------------------------------------------------------------ remote control ----- */
 
 /**

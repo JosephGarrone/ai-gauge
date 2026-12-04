@@ -63,9 +63,9 @@ Served on port 80, at most four concurrent connections.
 | `DELETE` | `/api/config/<id>` | Remove a gauge config |
 | `OPTIONS` | `/api/config/<id>` | CORS preflight, answered for loopback origins only (below) |
 | `POST` | `/api/wifi` | Form-encoded `ssid` and `password`; used by the setup page |
-| `POST` | `/api/ota` | Raw application image as the body |
+| `POST` | `/api/ota` | Raw application image as the body, `application/octet-stream` with a `Content-Length`; see [OTA](#ota) |
 | `GET` | `/api/sensors` | Sensor board state: per-input raw ADC code, pin voltage, reads/s and count; channel values; MAP volts at the connector (`map_v`) and the zero in use (`zero_kpa`); faults; last I2C bus scan |
-| `GET` | `/api/update` | `{"state","running","latest","progress","message","repo"}`, see [Updates from GitHub](#updates-from-github) |
+| `GET` | `/api/update` | `{"state","running","latest","target","progress","message","repo"}`, see [Updates from GitHub](#updates-from-github); also follows a push to `/api/ota` |
 | `POST` | `/api/update/check` | Look for a newer release now (`202`; `409` with no connection or while busy) |
 | `POST` | `/api/update/install` | Install the release a check found (`202`; `409` if there is none) |
 | `GET` | `/api/screenshot` | The screen as a 466×466 RGB565 BMP, see [Remote control](#remote-control) |
@@ -210,6 +210,15 @@ with nothing configured on either side:
   full brightness, and it dims with the display at night. Five seconds after the last beacon the
   gauge's own setting returns. The engine-off screen's dimming still wins.
 
+- **Updates**: the display keeps the gauges on the latest release by pushing it to
+  `POST /api/ota` (below, [OTA](#ota)), using the report's source address, `host` and `fw`. It
+  compares the release's `version` with `fw` by the gauge's own rule (a `fw` that is not a plain
+  `X.Y.Z` is older than any release), downloads and checks the image itself, posts it, and calls
+  the update done only once the report comes back with the new `fw` and stays up past the gauge's
+  15 s self-confirmation. The gauge shows the transfer full-screen
+  ([ADR 0017](adr/0017-pushed-updates-with-progress-screen.md)). The link frames carry nothing
+  for this.
+
 The beacon is how the gauge finds the display: the report goes back to wherever it came from, so
 neither side needs an address, mDNS or a fixed IP. The display runs a hotspot for the gauges in
 its *USB upstream* Wi-Fi mode; provision every gauge onto it (`OBD-Display`), so they are on the
@@ -231,6 +240,21 @@ the last figures in [performance.md](performance.md).
 - Dual `ota_0` / `ota_1` app partitions, 4MB each ([../firmware/partitions.csv](../firmware/partitions.csv)).
 - `POST /api/ota` streams the body into the inactive slot. `esp_ota_end()` validates the image
   before the boot partition is switched, so a corrupt upload is rejected rather than booted.
+- **The reply:** `{"ok":true,"rebooting":true}` and a restart about a second later; otherwise
+  `{"error":"..."}` with `400` (not an image for this project, a bad size, the upload interrupted,
+  the image rejected), `409` (an update is already being installed) or `500`. The running firmware
+  is untouched by any failure.
+- **The OBD Display updates gauges this way**, pushing the latest GitHub release, because in the
+  car a gauge on the display's hotspot may have no internet while the display does
+  ([ADR 0017](adr/0017-pushed-updates-with-progress-screen.md); the link, above).
+- **The gauge shows the transfer full-screen** once the image's head is accepted: a ring and the
+  percentage of `Content-Length` received and written, "Receiving" and the image's version, then
+  "Installing" while the image is checked and "Restarting..." before the restart. A failure shows
+  "UPDATE FAILED" and the reason for 5 s, then the screen returns to the dial. The same screen
+  shows a GitHub install ([settings-ui.md](settings-ui.md#the-update-screen)). `GET /api/update`
+  follows a push too (`state` `receiving`, `progress`, `target`).
+- An upload that stalls is given about 20 s (four of httpd's 5 s receive timeouts) before it is
+  aborted.
 - Before anything is erased, the image's app description must carry this firmware's
   `project_name`. A well-formed image for some other project would pass `esp_ota_end()`, and
   rollback only catches one that crashes before confirming.
