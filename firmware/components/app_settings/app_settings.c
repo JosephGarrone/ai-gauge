@@ -32,7 +32,16 @@ static const char *KEY_SHOW_PEAK  = "showpeak";
 static const char *KEY_TREND      = "trend";
 static const char *KEY_SHIFT      = "shift";
 static const char *KEY_ENGINE_OFF = "engoff";
+/*
+ * "follow" was the on/off for scaling by the display's panel level, before the car dimmer
+ * (ADR 0018). It is read once, to carry an Off across, and never written again.
+ */
 static const char *KEY_FOLLOW     = "follow";
+static const char *KEY_DIM_SOURCE = "dimsrc";
+static const char *KEY_DIM_LO     = "dimlo";
+static const char *KEY_DIM_HI     = "dimhi";
+static const char *KEY_LVL_DARK   = "lvldark";
+static const char *KEY_LVL_BRIGHT = "lvlbright";
 static const char *KEY_FACE_BOOST = "face_boost";
 static const char *KEY_FACE_EGT   = "face_egt";
 
@@ -48,11 +57,31 @@ static app_settings_t s_settings = {
     .trend_window      = APP_SETTINGS_TREND_60S,
     .pixel_shift       = APP_SETTINGS_SHIFT_3MIN,
     .engine_off_screen = true,
-    .follow_display    = true,
+    .dim_source        = APP_SETTINGS_DIM_CAR,
+    /*
+     * The dimmer settles at 75.5 % at its brightest and never reads above it (obd-display's
+     * captures). The levels keep what the gauge did by default when it scaled by the display's own
+     * map (50 % own brightness x 25-100 %), rounded to the 5 % steps the page uses.
+     */
+    .dim_map           = {.dimmer_dark_x10 = 0, .dimmer_bright_x10 = 755, .level_dark = 15, .level_bright = 50},
     .active_gauge      = "boost",
 };
 
 static bool s_dirty;
+
+static uint8_t clamp_brightness(int v);
+
+/* The map with every field in range; built field by field, so its padding is zero for memcmp(). */
+static app_settings_dim_map_t clean_dim_map(const app_settings_dim_map_t *in)
+{
+    app_settings_dim_map_t m;
+    memset(&m, 0, sizeof(m));
+    m.dimmer_dark_x10   = in->dimmer_dark_x10 > 1000 ? 1000 : in->dimmer_dark_x10;
+    m.dimmer_bright_x10 = in->dimmer_bright_x10 > 1000 ? 1000 : in->dimmer_bright_x10;
+    m.level_dark        = clamp_brightness(in->level_dark);
+    m.level_bright      = clamp_brightness(in->level_bright);
+    return m;
+}
 
 static uint8_t clamp_brightness(int v)
 {
@@ -108,9 +137,27 @@ esp_err_t app_settings_init(void)
     if (nvs_get_u8(h, KEY_ENGINE_OFF, &u8) == ESP_OK) {
         s_settings.engine_off_screen = (u8 != 0);
     }
-    if (nvs_get_u8(h, KEY_FOLLOW, &u8) == ESP_OK) {
-        s_settings.follow_display = (u8 != 0);
+    if (nvs_get_u8(h, KEY_DIM_SOURCE, &u8) == ESP_OK && u8 < APP_SETTINGS_DIM_COUNT) {
+        s_settings.dim_source = (app_settings_dim_source_t)u8;
+    } else if (nvs_get_u8(h, KEY_FOLLOW, &u8) == ESP_OK && u8 == 0) {
+        /* Someone turned the old Dim with OBD Display off: keep it off. On becomes the car's dimmer. */
+        s_settings.dim_source = APP_SETTINGS_DIM_OFF;
     }
+    uint16_t u16;
+    app_settings_dim_map_t m = s_settings.dim_map;
+    if (nvs_get_u16(h, KEY_DIM_LO, &u16) == ESP_OK) {
+        m.dimmer_dark_x10 = u16;
+    }
+    if (nvs_get_u16(h, KEY_DIM_HI, &u16) == ESP_OK) {
+        m.dimmer_bright_x10 = u16;
+    }
+    if (nvs_get_u8(h, KEY_LVL_DARK, &u8) == ESP_OK) {
+        m.level_dark = u8;
+    }
+    if (nvs_get_u8(h, KEY_LVL_BRIGHT, &u8) == ESP_OK) {
+        m.level_bright = u8;
+    }
+    s_settings.dim_map = clean_dim_map(&m);
 
     size_t len = sizeof(s_settings.active_gauge);
     if (nvs_get_str(h, KEY_GAUGE, s_settings.active_gauge, &len) != ESP_OK) {
@@ -227,11 +274,20 @@ void app_settings_set_engine_off_screen(bool on)
     }
 }
 
-void app_settings_set_follow_display(bool on)
+void app_settings_set_dim_source(app_settings_dim_source_t source)
 {
-    if (on != s_settings.follow_display) {
-        s_settings.follow_display = on;
-        s_dirty                   = true;
+    SET_FIELD(dim_source, source, APP_SETTINGS_DIM_COUNT);
+}
+
+void app_settings_set_dim_map(const app_settings_dim_map_t *map)
+{
+    if (map == NULL) {
+        return;
+    }
+    app_settings_dim_map_t m = clean_dim_map(map);
+    if (memcmp(&m, &s_settings.dim_map, sizeof(m)) != 0) {
+        s_settings.dim_map = m;
+        s_dirty            = true;
     }
 }
 
@@ -333,7 +389,19 @@ esp_err_t app_settings_commit(void)
         err = nvs_set_u8(h, KEY_ENGINE_OFF, s_settings.engine_off_screen ? 1 : 0);
     }
     if (err == ESP_OK) {
-        err = nvs_set_u8(h, KEY_FOLLOW, s_settings.follow_display ? 1 : 0);
+        err = nvs_set_u8(h, KEY_DIM_SOURCE, (uint8_t)s_settings.dim_source);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u16(h, KEY_DIM_LO, s_settings.dim_map.dimmer_dark_x10);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u16(h, KEY_DIM_HI, s_settings.dim_map.dimmer_bright_x10);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, KEY_LVL_DARK, s_settings.dim_map.level_dark);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, KEY_LVL_BRIGHT, s_settings.dim_map.level_bright);
     }
     if (err == ESP_OK) {
         err = nvs_set_str(h, KEY_FACE_BOOST, s_settings.face_boost);

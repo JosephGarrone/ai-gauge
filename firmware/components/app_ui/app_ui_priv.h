@@ -31,6 +31,12 @@ void app_ui_priv_apply_engine_off(void);
 /** Set the panel to app_ui_panel_brightness(), unless the engine-off screen holds it dark. */
 void app_ui_priv_apply_brightness(void);
 
+/** Hold the panel at @p level (%) while a settings page tunes it; -1 lets go. */
+void app_ui_priv_preview_brightness(int level);
+
+/** What the OBD Display's latest beacon said (linked false when none for 5 s). */
+const app_settings_dim_input_t *app_ui_priv_link(void);
+
 /* ---- provided by app_ui_settings.c ---- */
 
 void settings_build(lv_obj_t *tile, const board_profile_t *board, const gauge_config_t *cfg);

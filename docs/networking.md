@@ -159,8 +159,11 @@ otherwise invalid.
 
 ## The OBD Display link
 
-Decided in [ADR 0015](adr/0015-obd-display-link.md). Code: `net_svc_telemetry.c` (the protocol),
-`app_main.c` (`on_link_beacon`, `link_report`, `link_timer_cb`), `app_ui.c` (brightness). The other
+Decided in [ADR 0015](adr/0015-obd-display-link.md), brightness from the car's dimmer in
+[ADR 0018](adr/0018-brightness-from-car-dimmer.md). Code: `net_svc_telemetry.c` (the protocol),
+`net_svc_frames.c` (parsing the frames; host-tested in `tools/host-tests/test_link.c`), `app_main.c`
+(`on_link_beacon`, `link_report`, `link_timer_cb`), `app_settings_dim.c` (the brightness rule),
+`app_ui.c` (applying it). The other
 end is obd-display's `Services/Gauges/GaugeLinkService.cs` (its docs/desktop-app-architecture.md,
 "The gauge link"). **This section is the normative description of the protocol: change both ends
 and this section together.**
@@ -172,11 +175,21 @@ with nothing configured on either side:
   sent to each gauge it already knows, to the gauge's telemetry port (UDP 5005):
 
   ```json
-  {"t":"obd","ver":1,"seq":7,"bright":62}
+  {"t":"obd","ver":1,"seq":7,"bright":62,"dimmer":41.5,"lights":true}
   ```
 
-  `bright` is the display's panel brightness, 0-100, and is left out when the display does not
-  know it. A brightness change is sent at once (at most five beacons a second).
+  - `bright` is the display's own panel brightness, 0-100, and is left out when the display does
+    not know it.
+  - `dimmer` is the vehicle's dash illumination (instrument dimmer) reading, 0-100 %, one
+    decimal, raw from the car (CAN `body.background_illumination`). It is left out when the
+    display has had no reading for 10 s. At the wheel's brightest position it settles at 75.5 %
+    and never reads above it; the BCM reports 0.0 for a moment at key-on before the real value.
+  - `lights` is whether the headlamps are on (`true`/`false`), left out when unknown or stale.
+
+  `dimmer` and `lights` were added to version 1 (2026-12-04): they are optional, so a gauge that
+  ignores them and a display that does not send them both still work. A receiver ignores keys it
+  does not know, and treats a value it cannot read (out of range, wrong type) as left out. A change
+  is sent at once (at most five beacons a second).
 - **The gauge's report**, to the beacon's source address and port (the display's UDP 5006), every
   100 ms while a beacon has arrived in the last 5 s:
 
@@ -204,11 +217,26 @@ with nothing configured on either side:
   lapsed feed (above). A `want` that is one of the gauge's own channels (`boost`, `egt`) is not a catalog id and
   gets nothing; the sensors drive that face as before. So a face shows a value from the vehicle by
   naming a catalog id in `<source channel>`: the ids are in obd-display's `signals.xml`.
-- **Brightness**: while beacons arrive and *Dim with OBD Display* is on (Settings → Display,
-  default on), the panel runs at the gauge's own brightness × the display's / 100, never below
-  `APP_SETTINGS_BRIGHTNESS_MIN`. So the gauge's own setting is its level when the display is at
-  full brightness, and it dims with the display at night. Five seconds after the last beacon the
-  gauge's own setting returns. The engine-off screen's dimming still wins.
+- **Brightness** follows Settings → Display → *Dim with OBD Display* while beacons arrive
+  (`app_settings_dim_level()`), never below `APP_SETTINGS_BRIGHTNESS_MIN`:
+  - **Car** (the default): the gauge maps the car's dimmer itself, tuned on the gauge (Settings →
+    Display → *Car dimmer levels*). With `lights` false the panel runs at the gauge's own
+    brightness (the home screen's arc, *day brightness*), because in daylight the dimmer wheel sits
+    wherever it was left for the night. Otherwise (`lights` true or left out) a `dimmer` reading
+    maps linearly between the gauge's level at the wheel's darkest reading (default 15 % at
+    0.0 %) and at its brightest (default 50 % at 75.5 %), held at the end level beyond either end.
+    A beacon with no `dimmer` (an older display, or one without MS-CAN) falls back to Display.
+  - **Display**: the gauge's own brightness × `bright` / 100, so the arc is its level at the
+    display's full brightness. With no `bright`, the gauge's own brightness.
+  - **Off**: the gauge's own brightness.
+
+  Five seconds after the last beacon the gauge's own setting returns. The engine-off screen's
+  dimming still wins. The display's own map is dimmer 0 % → 25 % panel, 75 % → 100 %, with the same
+  headlamp rule; the gauge keeps its own levels because an AMOLED and the display's LCD backlight
+  need different curves.
+- **The gauge shows the link** on Settings → Network ("OBD Display 10.42.0.1", the last beacon's
+  source, or "OBD Display not heard" after 5 s without one) and, with what the car sends, on the
+  Car dimmer page. The dial shows nothing.
 
 - **Updates**: the display keeps the gauges on the latest release by pushing it to
   `POST /api/ota` (below, [OTA](#ota)), using the report's source address, `host` and `fw`. It
@@ -228,6 +256,10 @@ can be updated first.
 
 The telemetry task's stack moved to PSRAM with this (4KB, was 3KB of internal RAM), like the
 update task's: it never writes flash, and formatting the report's floats needs the room.
+
+**Brightness from the car's dimmer is not yet run on a board** (2026-12-04): built, and the
+parser and the brightness rule checked on the host (`test_link`). Owed: the gauge following the
+wheel at night, the headlamp switch, *Capture now*, and the boot log's internal heap.
 
 **Not yet run on a board** (2026-11-27). Checked: the firmware builds; the frame parsing, on the
 host against the display's exact frames; the display's end against a scripted gauge on Windows.
@@ -340,7 +372,7 @@ is recorded in [performance.md](performance.md) and [display-pipeline.md](displa
   but the image itself is not signed: whoever can publish a release on the repository can update
   every gauge that installs it.
 - The OBD Display link is unauthenticated like everything else here: anything on the network can
-  send a beacon (and so set the gauge's brightness, within its own setting) or values for the
+  send a beacon (and so set the gauge's brightness, within its own levels) or values for the
   face's channel, and receive the gauge's readings.
 - Remote control lets anyone on the network see the screen and operate it, including settings
   and "Reset network". `POST /api/input` needs no preflight, so a web page can send gestures too,

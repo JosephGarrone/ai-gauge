@@ -31,12 +31,16 @@ with `tools/remote/gauge_remote.py`, masked to the round panel.
     screen. It only responds on the ring itself (`LV_OBJ_FLAG_ADV_HITTEST`), so taps inside it
     reach the buttons.
   - Brightness moves in 5% steps. It applies while dragging and is saved on release.
+  - While *Dim with OBD Display* is on Car, the arc is labelled **DAY BRIGHTNESS**: it is the
+    level with the headlamps off (and with no OBD Display), and at night the Car dimmer page's
+    levels apply instead ([ADR 0018](adr/0018-brightness-from-car-dimmer.md)).
 - **Pages:** a title at the top and a floating **Back** pill at the bottom centre, where the circle
   is still wide. Every page is built when it opens and deleted when it closes.
 - **Auto-return:** after 30 s with no touch on the settings tile, the gauge goes back to the dial
   (`SETTINGS_IDLE_MS`).
 - Pages are sized to fit above the Back pill without scrolling, except Sensors in its raw view,
   Faces, Display and System, which scroll.
+- **Sub-pages:** Car dimmer opens from Display, and its Back returns to Display, not home.
 
 ## Pages
 
@@ -44,14 +48,37 @@ with `tools/remote/gauge_remote.py`, masked to the round panel.
 |---|---|
 | ![faces](images/settings/faces.png) **Faces**: *Gauge shows* picks the reading (Boost, EGT, or any other channel a stored face reads), and each reading comes back with the face last shown for it (NVS `face_boost`, `face_egt`; other channels take their first face). Swipe the dial left or right for that reading's other faces (2026-11-28; it was one button per face); below it *Boost decimals*, *EGT rounded to*, *Peak figure* and *Trend history*, which apply to every face ([ADR 0014](adr/0014-glanceable-burn-in-aware-dial.md)) | ![sensors](images/settings/sensors.png) **Sensors**: live readings in native units. Tap the readout for the raw view |
 | ![sensors raw](images/settings/sensors-raw.png) **Sensors, raw**: ADC codes, pin volts, reads per second, bus scan ([sensor-frontend.md](sensor-frontend.md)) | ![calibrate](images/settings/calibrate.png) **Calibrate**: ‹ › picks the parameter, − and + either side of the value (hold to repeat, saved on release), and *Zero boost now*, which reads *Units: bar / psi / kPa* on the pressure range |
-| ![network](images/settings/network.png) **Network**: connection details on separate lines, and *Reset network*, which takes two taps within 4 s | ![system](images/settings/system.png) **System**: firmware card (tap to check for updates, twice to install), FPS counter, frame rate, memory |
+| ![network](images/settings/network.png) **Network**: connection details on separate lines (state, SSID, IP, hostname, then the OBD Display link: "OBD Display 10.42.0.1", the beacon's source, or "OBD Display not heard"), and *Reset network*, which takes two taps within 4 s | ![system](images/settings/system.png) **System**: firmware card (tap to check for updates, twice to install), FPS counter, frame rate, memory |
 
 **Display** has rotation, the frame-rate limit, *Pixel shift, every* (Off / 1m / 3m / 10m), *Dark
-when engine off* and *Dim with OBD Display* (on by default: the brightness arc is then the level
-at the display's full brightness; [networking.md](networking.md#the-obd-display-link)). The FPS counter moved to System, beside the numbers it explains.
+when engine off*, *Dim with OBD Display* (Off / Display / Car, default Car;
+[networking.md](networking.md#the-obd-display-link)) and a *Car dimmer levels ›* button. The FPS
+counter moved to System, beside the numbers it explains.
 
-The Faces and Display screenshots predate the settings added on 2026-11-27, and both pages now
-scroll; retake them on hardware.
+**Car dimmer** (from Display; [ADR 0018](adr/0018-brightness-from-car-dimmer.md)) tunes how this
+gauge follows the car's dash dimmer, the way Calibrate tunes the sensors: ‹ › picks one of five
+values, − and + step it (hold to repeat, saved on release, applied at once):
+
+| Value | Default | Step |
+|---|---|---|
+| *Day: headlamps off*, the panel with the headlamps off; the same setting as the home arc | 50 % | 5 % |
+| *Night: wheel darkest*, the panel at the dimmer's darkest reading | 15 % | 5 % |
+| *Night: wheel brightest*, the panel at its brightest reading | 50 % | 5 % |
+| *Wheel darkest reads*, the dimmer reading at the wheel's darkest end | 0.0 % | 0.5 % |
+| *Wheel brightest reads*, the reading at its brightest end | 75.5 % | 0.5 % |
+
+- On a reading, the button under − / + is **Capture now**: turn the car's wheel to that end and
+  tap, and the live reading becomes the end. With no reading it says "No reading".
+- **A level stepped is shown on the panel** until another value is picked or the page closes, so
+  the night levels can be judged in daylight.
+- Above the picker, what the car is sending and the level it gives: "Dimmer 41.5%, lamps on" /
+  "Live level 32%", "(not Car)" when the mode is not Car, or "OBD Display not heard".
+- Not on the dial: the link's state is on Network and here, never a mark on the dial (burn-in,
+  and most of the time there is nothing wrong).
+
+The Faces and Display screenshots predate the settings added on 2026-11-27 and 2026-12-04, the
+Network one predates its OBD Display line, and Car dimmer has none; no board was reachable on
+2026-12-04. Retake them on hardware.
 
 ## The update screen
 

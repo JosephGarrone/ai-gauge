@@ -19,6 +19,7 @@
 #include "esp_err.h"
 #include "lvgl.h"
 
+#include "app_settings_dim.h"
 #include "board_profile.h"
 #include "gauge_config.h"
 #include "gauge_render.h"
@@ -235,13 +236,14 @@ void app_ui_set_warning(const char *text);
 void app_ui_set_engine_running(bool running);
 
 /**
- * @brief The OBD Display's panel brightness, 0-100, or -1 when no display is beaconing.
+ * @brief What the OBD Display's latest beacon said, or NULL (or linked false) when none has
+ *        arrived for 5 s.
  *
- * While it is known and Follow display is on, the panel runs at the user's brightness scaled by it
- * (app_ui_panel_brightness()), so the gauge dims with the display at night and the user's setting
- * stays the daytime level. Call from the LVGL task.
+ * The panel's brightness follows it as Settings → Display → Dim with OBD Display says
+ * (app_settings_dim_level(); docs/networking.md, "The OBD Display link"), and the Car dimmer page
+ * shows it. Call from the LVGL task.
  */
-void app_ui_set_link_brightness(int percent);
+void app_ui_set_link(const app_settings_dim_input_t *in);
 
 /** @brief The brightness the panel should be at now, before the engine-off screen's own dimming. */
 uint8_t app_ui_panel_brightness(void);

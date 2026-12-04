@@ -16,6 +16,8 @@
 
 #include "esp_err.h"
 
+#include "net_svc_frames.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -63,9 +65,9 @@ typedef void (*net_svc_telemetry_cb_t)(const char *channel, float value);
  * Called from the telemetry task, about once a second while a display is on the network. Same
  * threading rule as above.
  *
- * @param bright The display panel's brightness, 0-100, or -1 if the beacon carried none.
+ * @param beacon What it carried (unknown fields marked as such) and who sent it.
  */
-typedef void (*net_svc_link_beacon_cb_t)(int bright);
+typedef void (*net_svc_link_beacon_cb_t)(const net_svc_link_beacon_t *beacon);
 
 /**
  * @brief Writes the owner's part of a link report: JSON members, each starting with a comma, e.g.

@@ -59,8 +59,8 @@ simulated sweep, if built in, until a board has answered. Otherwise the channel 
 `sensor_hub` publishes in native units (kPa, °C, V); the face's `unit` converts them.
 
 The same UDP socket carries the OBD Display link ([networking.md](networking.md#the-obd-display-link)):
-the display's beacon brings its panel brightness (handed to `app_ui` by `link_timer_cb` every
-500 ms), and the gauge answers it with its face's channel and its sensor readings. A face whose
+the display's beacon brings its panel brightness and the car's dash dimmer and headlamps (handed
+to `app_ui` by `link_timer_cb` every 500 ms, which sets the panel by `app_settings_dim_level()`), and the gauge answers it with its face's channel and its sensor readings. A face whose
 channel is a display catalog id is fed by the display as ordinary telemetry.
 
 ### The snapshot rule

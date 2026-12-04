@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "net_svc.c"
         "net_svc_http.c"
+        "net_svc_frames.c"
         "net_svc_telemetry.c"
         "net_svc_update.c"
     INCLUDE_DIRS

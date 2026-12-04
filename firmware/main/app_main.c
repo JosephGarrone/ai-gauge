@@ -628,29 +628,39 @@ static void on_telemetry(const char *channel, float value)
 /* ------------------------------------------------------------ OBD Display link ------ */
 
 /*
- * The OBD Display link (docs/networking.md, "The OBD Display link"; ADR 0015). The network task
- * records each beacon's brightness, and builds the reports from a copy of what the face shows that
- * the LVGL task refreshes, so neither side waits on the other.
+ * The OBD Display link (docs/networking.md, "The OBD Display link"; ADR 0015, 0018). The network
+ * task records each beacon, and builds the reports from a copy of what the face shows that the LVGL
+ * task refreshes, so neither side waits on the other.
  */
 #define LINK_FRESH_US (5 * 1000 * 1000)
 #define LINK_TICK_MS  500
 
 static struct {
     portMUX_TYPE lock;
-    int          bright;   /* the last beacon's, -1 for none */
+    net_svc_link_beacon_t beacon; /* the last one */
     int64_t      beacon_at;
     char         face[GAUGE_CONFIG_MAX_ID_LEN];
     char         want[GAUGE_CONFIG_MAX_ID_LEN];
     char         unit[GAUGE_CONFIG_MAX_UNIT_LEN];
-} s_link = {.lock = portMUX_INITIALIZER_UNLOCKED, .bright = -1};
+} s_link = {.lock = portMUX_INITIALIZER_UNLOCKED};
 
 /* Runs on the network task. */
-static void on_link_beacon(int bright)
+static void on_link_beacon(const net_svc_link_beacon_t *beacon)
 {
     taskENTER_CRITICAL(&s_link.lock);
-    s_link.bright    = bright;
+    s_link.beacon    = *beacon;
     s_link.beacon_at = esp_timer_get_time();
     taskEXIT_CRITICAL(&s_link.lock);
+}
+
+/* The last beacon, if one arrived in the last LINK_FRESH_US. Any task. */
+static bool link_latest(net_svc_link_beacon_t *out)
+{
+    taskENTER_CRITICAL(&s_link.lock);
+    bool fresh = s_link.beacon_at != 0 && esp_timer_get_time() - s_link.beacon_at < LINK_FRESH_US;
+    *out       = s_link.beacon;
+    taskEXIT_CRITICAL(&s_link.lock);
+    return fresh;
 }
 
 /* Copies a string for a JSON value, dropping anything that would need escaping. */
@@ -701,7 +711,7 @@ static size_t link_report(char *buf, size_t len)
 }
 
 /*
- * On the LVGL task: hands the display's brightness to the UI while beacons arrive (and takes it
+ * On the LVGL task: hands the beacon to the UI while beacons arrive, for brightness (and takes it
  * away once they stop, so the user's own brightness comes back), and refreshes the face copy.
  */
 static void link_timer_cb(lv_timer_t *t)
@@ -716,11 +726,17 @@ static void link_timer_cb(lv_timer_t *t)
     memcpy(s_link.face, face, sizeof(face));
     memcpy(s_link.want, want, sizeof(want));
     memcpy(s_link.unit, unit, sizeof(unit));
-    bool fresh  = s_link.beacon_at != 0 && esp_timer_get_time() - s_link.beacon_at < LINK_FRESH_US;
-    int  bright = fresh ? s_link.bright : -1;
     taskEXIT_CRITICAL(&s_link.lock);
 
-    app_ui_set_link_brightness(bright);
+    net_svc_link_beacon_t    b;
+    app_settings_dim_input_t in = {.linked = link_latest(&b), .bright = -1, .lights = -1};
+    if (in.linked) {
+        in.bright     = b.bright;
+        in.has_dimmer = b.has_dimmer;
+        in.dimmer     = b.dimmer;
+        in.lights     = b.lights;
+    }
+    app_ui_set_link(&in);
 }
 
 /*

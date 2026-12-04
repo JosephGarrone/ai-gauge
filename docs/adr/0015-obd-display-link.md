@@ -2,6 +2,8 @@
 
 **Status:** Accepted (2026-11-27). Built, and checked on the host and against a scripted display.
 **Not yet run on a board.** The protocol is in [networking.md](../networking.md#the-obd-display-link).
+Decision 4 (scaling by the display's level) is now the *Display* mode; the default follows the car's
+own dimmer instead ([ADR 0018](0018-brightness-from-car-dimmer.md)).
 
 ## Context
 

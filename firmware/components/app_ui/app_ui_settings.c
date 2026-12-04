@@ -168,12 +168,15 @@ EXT_RAM_BSS_ATTR static struct {
     const board_profile_t *board;
     lv_obj_t *tile;
     lv_obj_t *home;
+    lv_obj_t *bright_arc;
     lv_obj_t *bright_label;
+    lv_obj_t *bright_caption;
     lv_obj_t *system_icon;
 
     /* The open page, and the widgets on it that change. NULL when absent. */
     lv_obj_t *page;
     page_fn_t page_tick;
+    page_fn_t page_back; /* a sub-page's parent, which Back reopens; NULL returns home */
     lv_obj_t *sensor_label;
     lv_obj_t *sensor_msg;
     lv_obj_t *cal_name;
@@ -186,12 +189,14 @@ EXT_RAM_BSS_ATTR static struct {
     lv_obj_t *perf_label;
     lv_obj_t *heap_label;
     lv_obj_t *gauge_info;
+    lv_obj_t *dim_status;
 
     lv_timer_t *net_reset_timer;
     bool        net_reset_armed;
     bool        sensor_raw;
     size_t      cal_index;
     size_t      cal_unit; /* index into k_cal_units, for both ends of the pressure range */
+    size_t      dim_index; /* the Car dimmer page's parameter */
 
     char  gauge_ids[GAUGE_STORE_MAX_GAUGES][GAUGE_CONFIG_MAX_ID_LEN];
     const char *gauge_map[2 * GAUGE_STORE_MAX_GAUGES + 1];
@@ -227,6 +232,7 @@ static const char *const k_decimals_map[] = {"Auto", "0", "0.0", "0.00", ""};
 static const char *const k_temp_map[]     = {"1" DEG, "10" DEG, ""};
 static const char *const k_trend_map[]    = {"30 s", "60 s", "120 s", ""};
 static const char *const k_shift_map[]    = {"Off", "1m", "3m", "10m", ""};
+static const char *const k_dim_map[]      = {"Off", "Display", "Car", ""};
 
 /* ------------------------------------------------------------------ helpers -------- */
 
@@ -383,6 +389,11 @@ static int append(char *buf, size_t len, int used, const char *fmt, ...)
 
 /* ------------------------------------------------------------------ pages ---------- */
 
+static void home_refresh_brightness(void);
+static lv_obj_t *icon_button(lv_obj_t *parent, int32_t size, const char *icon);
+static lv_obj_t *row(lv_obj_t *parent);
+static void open_page(const char *title, page_fn_t build, page_fn_t tick);
+
 static void close_page(void)
 {
     if (g.page == NULL) {
@@ -408,13 +419,24 @@ static void close_page(void)
     g.perf_label      = NULL;
     g.heap_label      = NULL;
     g.gauge_info      = NULL;
+    g.dim_status      = NULL;
+    g.page_back       = NULL;
     g.net_reset_armed = false;
+    /* A page may have previewed a level, or changed the brightness the arc shows. */
+    app_ui_priv_preview_brightness(-1);
+    home_refresh_brightness();
     lv_obj_remove_flag(g.home, LV_OBJ_FLAG_HIDDEN);
 }
+
+static void build_display(lv_obj_t *p);
 
 static void back_clicked_cb(lv_event_t *e)
 {
     (void)e;
+    if (g.page_back == build_display) {
+        open_page("Display", build_display, NULL);
+        return;
+    }
     close_page();
 }
 
@@ -528,15 +550,25 @@ static void engine_off_changed_cb(lv_event_t *e)
     app_ui_priv_apply_engine_off();
 }
 
-static void follow_changed_cb(lv_event_t *e)
+static void dim_source_changed_cb(lv_event_t *e)
 {
     uint32_t idx = lv_buttonmatrix_get_selected_button(lv_event_get_target(e));
-    if (idx > 1) {
+    if (idx >= APP_SETTINGS_DIM_COUNT) {
         return;
     }
-    app_settings_set_follow_display(idx == 1);
+    app_settings_set_dim_source((app_settings_dim_source_t)idx);
     app_settings_commit();
     app_ui_priv_apply_brightness();
+}
+
+static void build_dimmer(lv_obj_t *p);
+static void dimmer_tick(lv_obj_t *p);
+
+static void dimmer_open_cb(lv_event_t *e)
+{
+    (void)e;
+    open_page("Car dimmer", build_dimmer, dimmer_tick);
+    g.page_back = build_display;
 }
 
 static void build_display(lv_obj_t *p)
@@ -551,9 +583,229 @@ static void build_display(lv_obj_t *p)
     segmented(p, k_shift_map, (uint32_t)set->pixel_shift, shift_changed_cb);
     caption(p, "Dark when engine off");
     segmented(p, k_onoff_map, set->engine_off_screen ? 1 : 0, engine_off_changed_cb);
-    /* Dims with the OBD Display at night (docs/networking.md, "The OBD Display link"). */
+    /*
+     * Dims with the OBD Display at night (docs/networking.md, "The OBD Display link"; ADR 0018):
+     * by the car's dash dimmer through the gauge's own map, or by the display's own panel level.
+     */
     caption(p, "Dim with OBD Display");
-    segmented(p, k_onoff_map, set->follow_display ? 1 : 0, follow_changed_cb);
+    segmented(p, k_dim_map, (uint32_t)set->dim_source, dim_source_changed_cb);
+    text_button(p, LV_PCT(100), CONTROL_H, "Car dimmer levels " LV_SYMBOL_RIGHT, dimmer_open_cb, NULL);
+}
+
+/* ---- Car dimmer (a sub-page of Display) ---- */
+
+/*
+ * The gauge's map of the car's dash dimmer, edited like Calibrate: one picker and one - / + pair
+ * rather than a row per value (ADR 0009). Levels are previewed on the panel once stepped, so they
+ * can be tuned in daylight; the dimmer's ends can be captured from the live reading.
+ */
+typedef enum {
+    DIM_P_DAY = 0,     /* the gauge's own brightness: the home arc */
+    DIM_P_LEVEL_DARK,
+    DIM_P_LEVEL_BRIGHT,
+    DIM_P_READ_DARK,
+    DIM_P_READ_BRIGHT,
+    DIM_P_COUNT,
+} dim_param_t;
+
+static const char *const k_dim_names[DIM_P_COUNT] = {
+    "Day: headlamps off",
+    "Night: wheel darkest",
+    "Night: wheel brightest",
+    "Wheel darkest reads",
+    "Wheel brightest reads",
+};
+
+#define DIM_LEVEL_STEP 5 /* %, as the home arc */
+#define DIM_READ_STEP  5 /* tenths of a %, so 0.5 % */
+
+static bool dim_is_level(size_t i)
+{
+    return i <= DIM_P_LEVEL_BRIGHT;
+}
+
+static void dimmer_refresh(void)
+{
+    if (g.cal_value == NULL) {
+        return;
+    }
+    const app_settings_t         *set = app_settings_get();
+    const app_settings_dim_map_t *m   = &set->dim_map;
+    lv_label_set_text(g.cal_name, k_dim_names[g.dim_index]);
+    switch ((dim_param_t)g.dim_index) {
+    case DIM_P_DAY:
+        lv_label_set_text_fmt(g.cal_value, "%u%%", (unsigned)set->brightness);
+        break;
+    case DIM_P_LEVEL_DARK:
+        lv_label_set_text_fmt(g.cal_value, "%u%%", (unsigned)m->level_dark);
+        break;
+    case DIM_P_LEVEL_BRIGHT:
+        lv_label_set_text_fmt(g.cal_value, "%u%%", (unsigned)m->level_bright);
+        break;
+    case DIM_P_READ_DARK:
+    case DIM_P_READ_BRIGHT: {
+        unsigned x10 = (g.dim_index == DIM_P_READ_DARK) ? m->dimmer_dark_x10 : m->dimmer_bright_x10;
+        lv_label_set_text_fmt(g.cal_value, "%u.%u%%", x10 / 10, x10 % 10);
+        break;
+    }
+    default:
+        break;
+    }
+    /* The button under - / + captures a reading; a level has nothing to capture. */
+    lv_obj_t *btn = lv_obj_get_parent(g.cal_action);
+    if (dim_is_level(g.dim_index)) {
+        lv_obj_add_flag(btn, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_remove_flag(btn, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(g.cal_action, "Capture now");
+    }
+}
+
+/* What the car is sending, and the level the panel would be at from it. */
+static void dimmer_tick(lv_obj_t *p)
+{
+    (void)p;
+    if (g.dim_status == NULL) {
+        return;
+    }
+    const app_settings_dim_input_t *in  = app_ui_priv_link();
+    const app_settings_t           *set = app_settings_get();
+    if (!in->linked) {
+        lv_label_set_text(g.dim_status, "OBD Display not heard");
+        return;
+    }
+    char dim[24];
+    if (in->has_dimmer) {
+        unsigned x10 = (unsigned)lroundf(in->dimmer * 10.0f);
+        snprintf(dim, sizeof(dim), "Dimmer %u.%u%%", x10 / 10, x10 % 10);
+    } else {
+        snprintf(dim, sizeof(dim), "No dimmer");
+    }
+    const char *lights = in->lights > 0 ? "lamps on" : in->lights == 0 ? "lamps off" : "lamps ?";
+    uint8_t     now    = app_settings_dim_level(set->dim_source, set->brightness, &set->dim_map, in);
+    lv_label_set_text_fmt(g.dim_status, "%s, %s\nLive level %u%%%s", dim, lights, (unsigned)now,
+                          set->dim_source == APP_SETTINGS_DIM_CAR ? "" : " (not Car)");
+}
+
+static void dimmer_pick_cb(lv_event_t *e)
+{
+    int dir     = (int)(intptr_t)lv_event_get_user_data(e);
+    g.dim_index = (dir > 0) ? (g.dim_index + 1) % DIM_P_COUNT : (g.dim_index + DIM_P_COUNT - 1) % DIM_P_COUNT;
+    /* A preview belongs to the level it showed. */
+    app_ui_priv_preview_brightness(-1);
+    dimmer_refresh();
+}
+
+static int step_on_grid(int v, int step, int dir, int lo, int hi)
+{
+    v = (int)lroundf((float)v / (float)step) * step + dir * step;
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+/* User data is +1 or -1. A tap steps once, holding repeats, and the value is saved on release. */
+static void dimmer_step_cb(lv_event_t *e)
+{
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+        app_settings_commit();
+        return;
+    }
+    int                    dir = (int)(intptr_t)lv_event_get_user_data(e);
+    const app_settings_t  *set = app_settings_get();
+    app_settings_dim_map_t m   = set->dim_map;
+    int                    level = -1;
+    switch ((dim_param_t)g.dim_index) {
+    case DIM_P_DAY:
+        level = step_on_grid(set->brightness, DIM_LEVEL_STEP, dir, APP_SETTINGS_BRIGHTNESS_MIN,
+                             APP_SETTINGS_BRIGHTNESS_MAX);
+        app_settings_set_brightness((uint8_t)level);
+        break;
+    case DIM_P_LEVEL_DARK:
+        level        = step_on_grid(m.level_dark, DIM_LEVEL_STEP, dir, APP_SETTINGS_BRIGHTNESS_MIN,
+                                    APP_SETTINGS_BRIGHTNESS_MAX);
+        m.level_dark = (uint8_t)level;
+        break;
+    case DIM_P_LEVEL_BRIGHT:
+        level          = step_on_grid(m.level_bright, DIM_LEVEL_STEP, dir, APP_SETTINGS_BRIGHTNESS_MIN,
+                                      APP_SETTINGS_BRIGHTNESS_MAX);
+        m.level_bright = (uint8_t)level;
+        break;
+    case DIM_P_READ_DARK:
+        m.dimmer_dark_x10 = (uint16_t)step_on_grid(m.dimmer_dark_x10, DIM_READ_STEP, dir, 0, 1000);
+        break;
+    case DIM_P_READ_BRIGHT:
+        m.dimmer_bright_x10 = (uint16_t)step_on_grid(m.dimmer_bright_x10, DIM_READ_STEP, dir, 0, 1000);
+        break;
+    default:
+        break;
+    }
+    app_settings_set_dim_map(&m);
+    /* Show a level on the panel while it is tuned; a reading's change shows through the map. */
+    if (level >= 0) {
+        app_ui_priv_preview_brightness(level);
+    } else {
+        app_ui_priv_apply_brightness();
+    }
+    dimmer_refresh();
+    dimmer_tick(NULL);
+}
+
+/* Takes the live dimmer reading as the selected end: turn the car's wheel to that end, then tap. */
+static void dimmer_capture_cb(lv_event_t *e)
+{
+    (void)e;
+    const app_settings_dim_input_t *in = app_ui_priv_link();
+    if (!in->linked || !in->has_dimmer) {
+        lv_label_set_text(g.cal_action, "No reading");
+        return;
+    }
+    app_settings_dim_map_t m   = app_settings_get()->dim_map;
+    uint16_t               x10 = (uint16_t)lroundf(in->dimmer * 10.0f);
+    if (g.dim_index == DIM_P_READ_DARK) {
+        m.dimmer_dark_x10 = x10;
+    } else if (g.dim_index == DIM_P_READ_BRIGHT) {
+        m.dimmer_bright_x10 = x10;
+    } else {
+        return;
+    }
+    app_settings_set_dim_map(&m);
+    app_settings_commit();
+    app_ui_priv_apply_brightness();
+    dimmer_refresh();
+    dimmer_tick(NULL);
+}
+
+static void build_dimmer(lv_obj_t *p)
+{
+    g.dim_status = wrap_label(p, &st.caption, "");
+    lv_obj_set_style_text_align(g.dim_status, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_color(g.dim_status, lv_color_hex(COLOR_TEXT), 0);
+
+    lv_obj_t *pick = row(p);
+    lv_obj_t *prev = icon_button(pick, CONTROL_H, LV_SYMBOL_LEFT);
+    lv_obj_add_event_cb(prev, dimmer_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
+    g.cal_name = label(pick, &st.body, "");
+    lv_label_set_long_mode(g.cal_name, LV_LABEL_LONG_WRAP);
+    lv_obj_set_flex_grow(g.cal_name, 1);
+    lv_obj_set_style_text_align(g.cal_name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_t *next = icon_button(pick, CONTROL_H, LV_SYMBOL_RIGHT);
+    lv_obj_add_event_cb(next, dimmer_pick_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
+
+    lv_obj_t *steps = row(p);
+    for (int dir = -1; dir <= 1; dir += 2) {
+        lv_obj_t *b = icon_button(steps, 88, dir < 0 ? LV_SYMBOL_MINUS : LV_SYMBOL_PLUS);
+        lv_obj_add_event_cb(b, dimmer_step_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)dir);
+        lv_obj_add_event_cb(b, dimmer_step_cb, LV_EVENT_LONG_PRESSED_REPEAT, (void *)(intptr_t)dir);
+        lv_obj_add_event_cb(b, dimmer_step_cb, LV_EVENT_RELEASED, (void *)(intptr_t)dir);
+        if (dir < 0) {
+            g.cal_value = label(steps, &st.body, "");
+            lv_obj_set_style_text_font(g.cal_value, FONT_ICON, 0);
+            lv_obj_set_flex_grow(g.cal_value, 1);
+            lv_obj_set_style_text_align(g.cal_value, LV_TEXT_ALIGN_CENTER, 0);
+        }
+    }
+
+    g.cal_action = text_button(p, LV_PCT(100), CONTROL_H, "", dimmer_capture_cb, NULL);
+    dimmer_refresh();
 }
 
 /* ---- Gauge ---- */
@@ -1155,8 +1407,8 @@ static void brightness_cb(lv_event_t *e)
 
     /*
      * Applied while dragging, so the change is visible; flash is written once, on release. Through
-     * the shared path, because while following the OBD Display this is the daytime level and the
-     * panel runs at it scaled by the display's brightness.
+     * the shared path, because while following the OBD Display this is the day level (Car) or the
+     * level at the display's full brightness (Display), not always the panel's (ADR 0018).
      */
     app_settings_set_brightness((uint8_t)v);
     app_ui_priv_apply_brightness();
@@ -1164,6 +1416,22 @@ static void brightness_cb(lv_event_t *e)
     if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
         app_settings_commit();
     }
+}
+
+/*
+ * The arc's value and what it is called. Following the car's dimmer, it is the level with the
+ * headlamps off, and the dimmer's map takes over at night (ADR 0018).
+ */
+static void home_refresh_brightness(void)
+{
+    if (g.bright_arc == NULL) {
+        return;
+    }
+    const app_settings_t *set = app_settings_get();
+    lv_arc_set_value(g.bright_arc, set->brightness);
+    lv_label_set_text_fmt(g.bright_label, "%u%%", (unsigned)set->brightness);
+    lv_label_set_text_static(g.bright_caption,
+                             set->dim_source == APP_SETTINGS_DIM_CAR ? "DAY BRIGHTNESS" : "BRIGHTNESS");
 }
 
 static void to_gauge_clicked_cb(lv_event_t *e)
@@ -1186,6 +1454,7 @@ static void build_home(lv_obj_t *tile)
      * itself takes touches (ADV_HITTEST), so the buttons inside it are unaffected.
      */
     lv_obj_t *arc = lv_arc_create(g.home);
+    g.bright_arc  = arc;
     lv_obj_remove_style_all(arc);
     lv_obj_set_size(arc, w - 22, w - 22);
     lv_obj_center(arc);
@@ -1212,10 +1481,11 @@ static void build_home(lv_obj_t *tile)
     lv_obj_set_style_text_font(g.bright_label, FONT_TITLE, 0);
     lv_label_set_text_fmt(g.bright_label, "%u%%", (unsigned)app_settings_get()->brightness);
     lv_obj_align(g.bright_label, LV_ALIGN_TOP_MID, 0, 56);
-    lv_obj_t *bc = label(g.home, &st.caption, "BRIGHTNESS");
-    lv_obj_set_style_text_font(bc, FONT_SMALL, 0);
-    lv_obj_set_style_text_letter_space(bc, 2, 0);
-    lv_obj_align(bc, LV_ALIGN_TOP_MID, 0, 92);
+    g.bright_caption = label(g.home, &st.caption, "");
+    lv_obj_set_style_text_font(g.bright_caption, FONT_SMALL, 0);
+    lv_obj_set_style_text_letter_space(g.bright_caption, 2, 0);
+    lv_obj_align(g.bright_caption, LV_ALIGN_TOP_MID, 0, 92);
+    home_refresh_brightness();
 
     /* Six round buttons, three by two, in the wide middle of the circle. */
     const int32_t col = w * 112 / 466;

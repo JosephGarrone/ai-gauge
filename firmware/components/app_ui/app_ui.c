@@ -80,9 +80,9 @@ static struct {
     lv_timer_t *shift_timer;   /**< Pixel shift; NULL when off. */
     uint8_t     shift_step;
 
-    /* The OBD Display's brightness (app_ui_set_link_brightness); link_bright_known false means none. */
-    bool        link_bright_known;
-    uint8_t     link_bright;
+    /* What the OBD Display's beacon last said (app_ui_set_link); link.linked false means none. */
+    app_settings_dim_input_t link;
+    int                      preview_level; /**< A level the settings page is showing, or -1. */
 
     /* Engine-off screen, on lv_layer_top(). Exists only while shown. */
     bool        engine_running;
@@ -108,7 +108,7 @@ static struct {
 
     const board_profile_t *board;
     char unit[GAUGE_CONFIG_MAX_UNIT_LEN]; /**< The unit of the face on screen. */
-} s;
+} s = {.link = {.bright = -1, .lights = -1}, .preview_level = -1};
 
 /* ------------------------------------------------------------ shared with settings -- */
 
@@ -435,14 +435,11 @@ void app_ui_priv_apply_engine_off(void)
 
 uint8_t app_ui_panel_brightness(void)
 {
-    const app_settings_t *set  = app_settings_get();
-    int                   user = set->brightness;
-    if (!s.link_bright_known || !set->follow_display) {
-        return (uint8_t)user;
+    if (s.preview_level >= 0) {
+        return (uint8_t)s.preview_level;
     }
-    /* The user's setting is the level at the display's full brightness; it scales down from there. */
-    int v = user * s.link_bright / 100;
-    return (uint8_t)(v < APP_SETTINGS_BRIGHTNESS_MIN ? APP_SETTINGS_BRIGHTNESS_MIN : v);
+    const app_settings_t *set = app_settings_get();
+    return app_settings_dim_level(set->dim_source, set->brightness, &set->dim_map, &s.link);
 }
 
 void app_ui_priv_apply_brightness(void)
@@ -452,16 +449,40 @@ void app_ui_priv_apply_brightness(void)
     }
 }
 
-void app_ui_set_link_brightness(int percent)
+void app_ui_priv_preview_brightness(int level)
 {
-    bool    known = percent >= 0;
-    uint8_t value = known ? (uint8_t)(percent > 100 ? 100 : percent) : 0;
-    if (known == s.link_bright_known && value == s.link_bright) {
+    if (level >= 0) {
+        level = LV_CLAMP(APP_SETTINGS_BRIGHTNESS_MIN, level, APP_SETTINGS_BRIGHTNESS_MAX);
+    }
+    if (level == s.preview_level) {
         return;
     }
-    s.link_bright_known = known;
-    s.link_bright       = value;
+    s.preview_level = level;
     app_ui_priv_apply_brightness();
+}
+
+const app_settings_dim_input_t *app_ui_priv_link(void)
+{
+    return &s.link;
+}
+
+void app_ui_set_link(const app_settings_dim_input_t *in)
+{
+    app_settings_dim_input_t next = {.linked = false, .bright = -1, .lights = -1};
+    if (in != NULL && in->linked) {
+        next = *in;
+    }
+    /* Field by field: the struct has padding, so memcmp() could see a change that is not one. */
+    if (next.linked == s.link.linked && next.bright == s.link.bright &&
+        next.has_dimmer == s.link.has_dimmer && next.dimmer == s.link.dimmer &&
+        next.lights == s.link.lights) {
+        return;
+    }
+    uint8_t before = app_ui_panel_brightness();
+    s.link         = next;
+    if (app_ui_panel_brightness() != before) {
+        app_ui_priv_apply_brightness();
+    }
 }
 
 /* ------------------------------------------------------------- firmware update ------ */

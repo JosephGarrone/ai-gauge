@@ -13,14 +13,15 @@
 
 #include "esp_err.h"
 
+#include "app_settings_dim.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #define APP_SETTINGS_MAX_GAUGE_ID 32
 
-#define APP_SETTINGS_BRIGHTNESS_MIN 10 /**< Below this the AMOLED is unreadable in daylight. */
-#define APP_SETTINGS_BRIGHTNESS_MAX 100
+/* APP_SETTINGS_BRIGHTNESS_MIN and _MAX are in app_settings_dim.h, beside the rule that uses them. */
 
 /** Whole-screen rotation, clockwise, so the gauge can be mounted at any angle. */
 typedef enum {
@@ -90,7 +91,8 @@ typedef struct {
     app_settings_trend_t     trend_window;       /**< Sparkline history. */
     app_settings_shift_t     pixel_shift;        /**< Burn-in protection. */
     bool                     engine_off_screen;  /**< Go dark with a drifting notice when the engine stops. */
-    bool                     follow_display;     /**< Scale brightness by the OBD Display's (docs/networking.md). */
+    app_settings_dim_source_t dim_source;        /**< What brightness follows over the OBD Display link. */
+    app_settings_dim_map_t    dim_map;           /**< The car dimmer's map, tuned on the gauge (ADR 0018). */
     char    active_gauge[APP_SETTINGS_MAX_GAUGE_ID];
     char    face_boost[APP_SETTINGS_MAX_GAUGE_ID]; /**< The face last shown for boost; "" = none yet. */
     char    face_egt[APP_SETTINGS_MAX_GAUGE_ID];   /**< The face last shown for EGT; "" = none yet. */
@@ -143,8 +145,14 @@ void app_settings_set_pixel_shift(app_settings_shift_t s);
 /** @brief Update whether the engine-off screen is used, in memory. */
 void app_settings_set_engine_off_screen(bool on);
 
-/** @brief Update whether brightness follows the OBD Display's, in memory. */
-void app_settings_set_follow_display(bool on);
+/** @brief Update what brightness follows over the OBD Display link, in memory. Out of range is ignored. */
+void app_settings_set_dim_source(app_settings_dim_source_t source);
+
+/**
+ * @brief Update the car dimmer's map in memory. Dimmer ends are clamped to 0-100 %, levels to the
+ *        brightness range.
+ */
+void app_settings_set_dim_map(const app_settings_dim_map_t *map);
 
 /** @brief Update the active gauge id in memory. */
 void app_settings_set_active_gauge(const char *id);

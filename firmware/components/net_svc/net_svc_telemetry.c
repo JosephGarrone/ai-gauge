@@ -13,12 +13,11 @@
  */
 
 #include "net_svc.h"
+#include "net_svc_frames.h"
 #include "net_svc_priv.h"
 
 #include <errno.h>
-#include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "esp_app_desc.h"
@@ -64,106 +63,20 @@ static struct sockaddr_in s_peer;
 static int64_t            s_peer_at;
 static int64_t            s_report_at;
 
-/*
- * Where a key's value starts in a small flat JSON object: just past the colon and any spaces, or
- * NULL. Good enough for the frames here, which have no nesting and no key inside a string value.
- */
-static const char *json_value(const char *json, const char *key)
-{
-    char quoted[24];
-    int  n = snprintf(quoted, sizeof(quoted), "\"%s\"", key);
-    if (n <= 0 || n >= (int)sizeof(quoted)) {
-        return NULL;
-    }
-    const char *p = strstr(json, quoted);
-    if (p == NULL) {
-        return NULL;
-    }
-    p += n;
-    while (*p == ' ' || *p == '\t') {
-        p++;
-    }
-    if (*p != ':') {
-        return NULL;
-    }
-    p++;
-    while (*p == ' ' || *p == '\t') {
-        p++;
-    }
-    return p;
-}
-
-/* True if the object's "t" is the given string. */
-static bool json_type_is(const char *json, const char *type)
-{
-    const char *v = json_value(json, "t");
-    size_t      n = strlen(type);
-    return v != NULL && v[0] == '"' && strncmp(v + 1, type, n) == 0 && v[1 + n] == '"';
-}
-
-/*
- * Pulls "ch" and "v" out of a small flat JSON object. A full JSON parser is available in
- * ESP-IDF, but this runs per datagram at telemetry rates and the frame is fixed and tiny --
- * see docs/networking.md. Anything malformed is dropped rather than guessed at.
- */
-static bool parse_frame(const char *json, char *channel, size_t channel_len, float *value)
-{
-    const char *ch = strstr(json, "\"ch\"");
-    const char *v  = strstr(json, "\"v\"");
-    if (ch == NULL || v == NULL) {
-        return false;
-    }
-
-    ch = strchr(ch + 4, '"');
-    if (ch == NULL) {
-        return false;
-    }
-    ch++;
-
-    size_t i = 0;
-    while (*ch != '\0' && *ch != '"' && i + 1 < channel_len) {
-        channel[i++] = *ch++;
-    }
-    channel[i] = '\0';
-    if (i == 0 || *ch != '"') {
-        return false;
-    }
-
-    v = strchr(v + 3, ':');
-    if (v == NULL) {
-        return false;
-    }
-
-    char  *end = NULL;
-    double d   = strtod(v + 1, &end);
-    /* strtod() accepts "nan" and "inf", which JSON does not and no gauge can show. */
-    if (end == v + 1 || !isfinite(d)) {
-        return false;
-    }
-
-    *value = (float)d;
-    return true;
-}
-
-/* A beacon: note who sent it, and pass on its brightness (-1 when it carries none). */
+/* A beacon: note who sent it, and pass on what it carried. */
 static void on_beacon(const char *json, const struct sockaddr_in *src)
 {
     s_peer    = *src;
     s_peer_at = esp_timer_get_time();
 
-    int         bright = -1;
-    const char *b      = json_value(json, "bright");
-    if (b != NULL) {
-        char *end = NULL;
-        long  v   = strtol(b, &end, 10);
-        if (end != b && v >= 0 && v <= 100) {
-            bright = (int)v;
-        }
-    }
+    net_svc_link_beacon_t b;
+    net_svc_frame_parse_beacon(json, &b);
+    /* s_addr is in network order, so its bytes in memory are the address's, first octet first. */
+    memcpy(b.src, &src->sin_addr.s_addr, sizeof(b.src));
 
     const net_svc_callbacks_t *cb = net_svc_get_callbacks();
     if (cb->on_link_beacon != NULL) {
-        cb->on_link_beacon(bright);
+        cb->on_link_beacon(&b);
     }
 }
 
@@ -228,12 +141,12 @@ static void telemetry_task(void *arg)
 
         buf[n] = '\0';
 
-        if (json_type_is(buf, "obd")) {
+        if (net_svc_frame_is_beacon(buf)) {
             on_beacon(buf, &src);
         } else {
             char  channel[CHANNEL_MAX];
             float value;
-            if (parse_frame(buf, channel, sizeof(channel), &value)) {
+            if (net_svc_frame_parse_telemetry(buf, channel, sizeof(channel), &value)) {
                 const net_svc_callbacks_t *cb = net_svc_get_callbacks();
                 if (cb->on_telemetry != NULL) {
                     cb->on_telemetry(channel, value);

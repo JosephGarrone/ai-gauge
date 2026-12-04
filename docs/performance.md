@@ -569,6 +569,17 @@ timer (a small internal allocation) and ~60 B of `.bss`; `GET /api/update`'s rep
 lowest internal free and `httpd_stack_min` from `/api/status` after a push, and the dial's frame
 rate after a failed push (while the screen is up the dial is hidden, so its rate does not matter).
 
+### Brightness from the car's dimmer (ADR 0018), 2026-12-04: not yet measured
+
+Static internal DRAM rose by 72 B (`idf.py size`, DIRAM 222,843 B to 222,915 B): `app_ui`'s state
+gained the last beacon and a preview level, and moved from `.bss` to `.data` for its initialiser.
+The Car dimmer page is built only while open: about 18 LVGL objects (title, Back, a status line,
+the ‹ name › and − value + rows, the capture button), like Calibrate's, so ~5 KB of internal RAM by
+the ~300 B-a-widget rule, freed when it closes. The Display page gained one button (two objects).
+Nothing runs per frame: the brightness is worked out when a beacon's content changes, twice a
+second at most. No board was reachable. Owed: the `app_main: running` line against the last
+figures above, and the lowest internal free with the Car dimmer page open.
+
 ### Not yet measured
 - An arc face in the car, against real sensor noise at a zone edge.
 - A pixel-shift step on its own, and the trend at its 30 s window (the measurement below used the

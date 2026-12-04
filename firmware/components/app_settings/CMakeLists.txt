@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "app_settings.c"
+        "app_settings_dim.c"
     INCLUDE_DIRS
         "include"
     REQUIRES
