@@ -71,14 +71,18 @@ values, − and + step it (hold to repeat, saved on release, applied at once):
   tap, and the live reading becomes the end. With no reading it says "No reading".
 - **A level stepped is shown on the panel** until another value is picked or the page closes, so
   the night levels can be judged in daylight.
-- Above the picker, what the car is sending and the level it gives: "Dimmer 41.5%, lamps on" /
-  "Live level 32%", "(not Car)" when the mode is not Car, or "OBD Display not heard".
+- Above the picker, on one line, what the car is sending and the level it gives: "20.0%, lamps
+  on: level 24%" ("No dimmer" or "lamps ?" for a field left out), "…: not in Car" when the mode is
+  not Car, or "OBD Display not heard". One line, because two pushed *Capture now* under the Back
+  pill.
 - Not on the dial: the link's state is on Network and here, never a mark on the dial (burn-in,
   and most of the time there is nothing wrong).
 
-The Faces and Display screenshots predate the settings added on 2026-11-27 and 2026-12-04, the
-Network one predates its OBD Display line, and Car dimmer has none; no board was reachable on
-2026-12-04. Retake them on hardware.
+| ![car dimmer](images/settings/car-dimmer.png) **Car dimmer** on *Wheel darkest reads*, with a beacon of dimmer 20.0 % and the headlamps on | ![display](images/settings/display.png) **Display**, scrolled to its foot: *Dim with OBD Display* and *Car dimmer levels ›* |
+|---|---|
+
+The Display, Network and Car dimmer screenshots are from a board on 2026-12-04 (firmware
+`2f59af5`). The Faces one predates the settings added on 2026-11-27.
 
 ## The update screen
 

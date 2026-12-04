@@ -559,17 +559,17 @@ on every 5 ms sample, which redrew its box at the full frame rate (66 fps, 5.1% 
 It now compares first, as the number path always did: an invalid face settles to the trend strip's
 3 repaints a second.
 
-### Update screen (ADR 0017), 2026-12-04: not yet measured
+### Update screen (ADR 0017), 2026-12-04
 
 The full-screen update display is built only while an update runs (five LVGL objects, ~1.5 KB of
 internal RAM by the ~300 B-a-widget rule, freed when it closes). At rest it adds one 200 ms LVGL
 timer (a small internal allocation) and ~60 B of `.bss`; `GET /api/update`'s reply buffer grew by
-128 B on the `httpd` stack. No board was reachable, so none of this is measured. Owed: the
-`app_main: running` line (internal free, largest DMA block) against the last figures above, the
-lowest internal free and `httpd_stack_min` from `/api/status` after a push, and the dial's frame
-rate after a failed push (while the screen is up the dial is hidden, so its rate does not matter).
+128 B on the `httpd` stack. After pushes to `POST /api/ota` on a board (2026-12-04, three good
+images and one truncated one), `/api/status` read a lowest internal free of 19,811-20,963 B and
+`httpd_stack_min` 3,108 B. Owed: the `app_main: running` line's largest DMA block (serial log),
+and the dial's frame rate after a failed push.
 
-### Brightness from the car's dimmer (ADR 0018), 2026-12-04: not yet measured
+### Brightness from the car's dimmer (ADR 0018), 2026-12-04
 
 Static internal DRAM rose by 72 B (`idf.py size`, DIRAM 222,843 B to 222,915 B): `app_ui`'s state
 gained the last beacon and a preview level, and moved from `.bss` to `.data` for its initialiser.
@@ -577,8 +577,14 @@ The Car dimmer page is built only while open: about 18 LVGL objects (title, Back
 the ‹ name › and − value + rows, the capture button), like Calibrate's, so ~5 KB of internal RAM by
 the ~300 B-a-widget rule, freed when it closes. The Display page gained one button (two objects).
 Nothing runs per frame: the brightness is worked out when a beacon's content changes, twice a
-second at most. No board was reachable. Owed: the `app_main: running` line against the last
-figures above, and the lowest internal free with the Car dimmer page open.
+second at most.
+
+Measured on a board from `/api/status` (no serial log was read), firmware `2f59af5`, about 27 s
+after an OTA restart with beacons arriving and after the Car dimmer page had been open: internal
+free 27,331 B, lowest internal free 20,963 B, `httpd_stack_min` 3,108 B. Before the update
+(`4712f99`, the same uptime) they were 27,635 B and 19,811 B, so the page and the link cost
+nothing that shows. Owed: the `app_main: running` line's largest DMA block, which only the serial
+log reports.
 
 ### Not yet measured
 - An arc face in the car, against real sensor noise at a zone edge.

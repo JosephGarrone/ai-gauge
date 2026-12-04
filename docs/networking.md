@@ -55,7 +55,7 @@ Served on port 80, at most four concurrent connections.
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/` | Management page, or the setup form while in setup mode |
-| `GET` | `/api/status` | Firmware and IDF version, uptime, WiFi state, free and lowest internal heap, lowest free HTTP-server stack, the face on screen (`active_gauge`, empty for the built-in face), storage state |
+| `GET` | `/api/status` | Firmware and IDF version, uptime, WiFi state, free and lowest internal heap, lowest free HTTP-server stack, the face on screen (`active_gauge`, empty for the built-in face), the panel's brightness as last set (`panel`, percent; `-1` before it is first set), storage state |
 | `GET` | `/api/gauges` | `{"gauges":["boost","egt"],"max":12}` |
 | `GET` | `/api/config/<id>` | Parses the stored config and returns a summary: channel, unit, range, warning count |
 | `GET` | `/api/config/<id>.xml` | The stored XML exactly as written, for loading back into the face editor |
@@ -257,9 +257,18 @@ can be updated first.
 The telemetry task's stack moved to PSRAM with this (4KB, was 3KB of internal RAM), like the
 update task's: it never writes flash, and formatting the report's floats needs the room.
 
-**Brightness from the car's dimmer is not yet run on a board** (2026-12-04): built, and the
-parser and the brightness rule checked on the host (`test_link`). Owed: the gauge following the
-wheel at night, the headlamp switch, *Capture now*, and the boot log's internal heap.
+**Brightness from the car's dimmer, run on a board** (2026-12-04, firmware `2f59af5`, beacons
+sent from a PC on the home network to UDP 5005 from port 5006, the panel's level read from
+`/api/status`'s `panel`). Car mode at the default map gave 15 % at dimmer 0.0, 33 % at 37.75 and
+50 % at 75.5 and at 90 (held at the end, `lights` left out); `lights` false gave the gauge's own
+30 %; no `dimmer` with `bright` 50 gave 15 % (Display's rule); unknown keys were ignored; five
+seconds after the last beacon the panel returned to 30 %. Display mode gave 18 % at `bright` 62,
+Off 30 %. On the Car dimmer page a stepped level showed on the panel at once, and *Capture now*
+took the live reading as the wheel's end (and said "No reading" with none). Network showed "OBD
+Display 192.168.10.140" and, after the beacons stopped, "OBD Display not heard". With two displays
+beaconing (the Pi was on the same network too) the gauge follows whichever beacon came last, so
+the panel and the Car dimmer line alternate between them; in the car there is one. Owed: the real
+display sending `dimmer`/`lights` from the car at night, and the boot log's largest DMA block.
 
 **Run with a real gauge** (2026-12-02, firmware `61a8498`, against the display on the Pi), on a home
 network and then on the display's hotspot: the beacon reached the gauge on both, its reports arrived
@@ -268,8 +277,8 @@ whose `<source channel>` was `engine.boost_pressure` showed a replayed drive's b
 second in psi (seen in `/api/screenshot`). `/api/status` read an internal heap minimum of 14,255
 bytes after 20 minutes on the hotspot with the link running. Owed: the gauge's readings arriving in
 the display's `gauge.*` signals and a capture's `.gauges.csv`, a face on a catalog id on the road,
-the `dimmer`/`lights` fields and the Car dimmer mode (ADR 0018), and the boot log's internal heap
-and largest DMA block against the last figures in [performance.md](performance.md).
+the `dimmer`/`lights` fields from the real display (the Car dimmer mode itself is run, above),
+and the boot log's largest DMA block against the last figures in [performance.md](performance.md).
 
 ## OTA
 

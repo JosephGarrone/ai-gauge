@@ -1,7 +1,9 @@
 # ADR 0017: The OBD Display pushes updates; the gauge shows the transfer full-screen
 
-**Status:** accepted, 2026-12-04. Built. **Not yet run on a board**: no gauge was reachable from
-the development machine when it was written.
+**Status:** accepted, 2026-12-04. Run on a board from a PC (2026-12-04): pushed images were
+accepted, the gauge restarted into them and was still confirmed past 15 s, and a truncated upload
+was refused (`ESP_ERR_OTA_VALIDATE_FAILED`) with the amber failure screen and the running firmware
+untouched. Not yet run with the OBD Display doing the push.
 
 ## Context
 

@@ -1,7 +1,9 @@
 # ADR 0018: Brightness from the car's dash dimmer, tuned on each gauge
 
-**Status:** accepted, 2026-12-04. Built; the parser and the brightness rule are tested on the host.
-**Not yet run on a board**: no gauge was reachable from the development machine. The protocol is in
+**Status:** accepted, 2026-12-04. The parser and the brightness rule are tested on the host, and
+the modes, the Car dimmer page and the Network line were run on a board with beacons sent from a PC
+([networking.md](../networking.md#the-obd-display-link) has the results). Not yet run with the real
+display sending the car's dimmer. The protocol is in
 [networking.md](../networking.md#the-obd-display-link).
 
 ## Context
