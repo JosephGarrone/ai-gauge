@@ -737,6 +737,7 @@ static void link_timer_cb(lv_timer_t *t)
         in.lights     = b.lights;
     }
     app_ui_set_link(&in);
+    net_svc_set_panel_level(app_ui_panel_level());
 }
 
 /*
@@ -888,13 +889,24 @@ static void network_status_timer_cb(lv_timer_t *t)
     net_svc_status_t net;
     net_svc_get_status(&net);
 
-    char detail[96] = {0};
+    char detail[144] = {0};
 
     switch (net.state) {
-    case NET_SVC_CONNECTED:
+    case NET_SVC_CONNECTED: {
         /* A line each: the round panel is too narrow to wrap "ip (host.local)" gracefully. */
-        snprintf(detail, sizeof(detail), "%s\n%s\n%s.local", net.ssid, net.ip, net.hostname);
+        int n = snprintf(detail, sizeof(detail), "%s\n%s\n%s.local", net.ssid, net.ip, net.hostname);
+        /* Whether the OBD Display's beacons arrive, and from where (ADR 0018). */
+        net_svc_link_beacon_t b;
+        if (n > 0 && (size_t)n < sizeof(detail)) {
+            if (link_latest(&b)) {
+                snprintf(detail + n, sizeof(detail) - (size_t)n, "\nOBD Display %u.%u.%u.%u",
+                         b.src[0], b.src[1], b.src[2], b.src[3]);
+            } else {
+                snprintf(detail + n, sizeof(detail) - (size_t)n, "\nOBD Display not heard");
+            }
+        }
         break;
+    }
     case NET_SVC_AP_MODE:
         snprintf(detail, sizeof(detail), "Join '%s'\nthen open %s", net.ssid, net.ip);
         break;

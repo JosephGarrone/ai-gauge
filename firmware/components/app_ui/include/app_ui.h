@@ -248,6 +248,9 @@ void app_ui_set_link(const app_settings_dim_input_t *in);
 /** @brief The brightness the panel should be at now, before the engine-off screen's own dimming. */
 uint8_t app_ui_panel_brightness(void);
 
+/** @brief The level last written to the panel's backlight, %, or -1 before the first. Any task. */
+int app_ui_panel_level(void);
+
 #ifdef __cplusplus
 }
 #endif

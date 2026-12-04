@@ -674,17 +674,21 @@ static void dimmer_tick(lv_obj_t *p)
         lv_label_set_text(g.dim_status, "OBD Display not heard");
         return;
     }
-    char dim[24];
+    /* One line: two pushed the capture button under the floating Back pill. */
+    char dim[16];
     if (in->has_dimmer) {
         unsigned x10 = (unsigned)lroundf(in->dimmer * 10.0f);
-        snprintf(dim, sizeof(dim), "Dimmer %u.%u%%", x10 / 10, x10 % 10);
+        snprintf(dim, sizeof(dim), "%u.%u%%", x10 / 10, x10 % 10);
     } else {
         snprintf(dim, sizeof(dim), "No dimmer");
     }
     const char *lights = in->lights > 0 ? "lamps on" : in->lights == 0 ? "lamps off" : "lamps ?";
-    uint8_t     now    = app_settings_dim_level(set->dim_source, set->brightness, &set->dim_map, in);
-    lv_label_set_text_fmt(g.dim_status, "%s, %s\nLive level %u%%%s", dim, lights, (unsigned)now,
-                          set->dim_source == APP_SETTINGS_DIM_CAR ? "" : " (not Car)");
+    if (set->dim_source != APP_SETTINGS_DIM_CAR) {
+        lv_label_set_text_fmt(g.dim_status, "%s, %s: not in Car", dim, lights);
+        return;
+    }
+    uint8_t now = app_settings_dim_level(set->dim_source, set->brightness, &set->dim_map, in);
+    lv_label_set_text_fmt(g.dim_status, "%s, %s: level %u%%", dim, lights, (unsigned)now);
 }
 
 static void dimmer_pick_cb(lv_event_t *e)
@@ -1306,7 +1310,7 @@ static void build_network(lv_obj_t *p)
 
     g.net_reset_label = text_button(p, LV_PCT(100), CONTROL_H, "Reset network",
                                     net_reset_clicked_cb, &g.net_reset_btn);
-    lv_obj_set_style_margin_top(g.net_reset_btn, 10, 0);
+    lv_obj_set_style_margin_top(g.net_reset_btn, 2, 0); /* clear of the Back pill with the OBD Display line */
 }
 
 /* ---- System ---- */

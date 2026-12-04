@@ -19,6 +19,7 @@
  * animation, but not the wait for release.
  */
 #include "app_ui.h"
+#include "app_ui_priv.h"
 
 #include <stdatomic.h>
 
@@ -95,7 +96,7 @@ static void sweep_start(lv_anim_t *a)
 static void brightness_exec(void *var, int32_t v)
 {
     (void)var;
-    bsp_display_brightness_set((int)(app_ui_panel_brightness() * v * v / 1000000));
+    app_ui_priv_panel_set((int)(app_ui_panel_brightness() * v * v / 1000000));
 }
 
 static void brightness_anim(int32_t from, int32_t to, uint32_t delay_ms, uint32_t ms, lv_anim_completed_cb_t done)

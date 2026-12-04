@@ -226,6 +226,9 @@ const char *net_svc_update_state_str(net_svc_update_state_t state);
  */
 void net_svc_set_active_gauge(const char *id);
 
+/** @brief The panel's backlight level, %, reported as `panel` by `GET /api/status` (-1: not known). */
+void net_svc_set_panel_level(int percent);
+
 #ifdef __cplusplus
 }
 #endif

@@ -31,6 +31,9 @@ void app_ui_priv_apply_engine_off(void);
 /** Set the panel to app_ui_panel_brightness(), unless the engine-off screen holds it dark. */
 void app_ui_priv_apply_brightness(void);
 
+/** Write the backlight, recording the level for app_ui_panel_level(). The only way to set it. */
+void app_ui_priv_panel_set(int percent);
+
 /** Hold the panel at @p level (%) while a settings page tunes it; -1 lets go. */
 void app_ui_priv_preview_brightness(int level);
 

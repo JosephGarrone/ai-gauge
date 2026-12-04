@@ -43,6 +43,12 @@ static httpd_handle_t s_server;
 /* Set by the app, read by the HTTP task. */
 static char         s_active_gauge[GAUGE_CONFIG_MAX_ID_LEN];
 static portMUX_TYPE s_active_lock = portMUX_INITIALIZER_UNLOCKED;
+static volatile int s_panel_level = -1;
+
+void net_svc_set_panel_level(int percent)
+{
+    s_panel_level = percent;
+}
 
 void net_svc_set_active_gauge(const char *id)
 {
@@ -264,6 +270,7 @@ static esp_err_t status_get(httpd_req_t *req)
              "\"heap\":{\"internal\":%u,\"internal_min\":%u,\"psram\":%u},"
              "\"httpd_stack_min\":%u,"
              "\"active_gauge\":\"%s\","
+             "\"panel\":%d,"
              "\"storage_mounted\":%s}",
              app ? app->version : "unknown", app ? app->idf_ver : "unknown",
              esp_timer_get_time() / 1000000,
@@ -271,7 +278,7 @@ static esp_err_t status_get(httpd_req_t *req)
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
-             (unsigned)uxTaskGetStackHighWaterMark(NULL), active,
+             (unsigned)uxTaskGetStackHighWaterMark(NULL), active, s_panel_level,
              gauge_store_mounted() ? "true" : "false");
 
     httpd_resp_set_type(req, "application/json");

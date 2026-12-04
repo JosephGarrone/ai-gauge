@@ -110,6 +110,26 @@ static struct {
     char unit[GAUGE_CONFIG_MAX_UNIT_LEN]; /**< The unit of the face on screen. */
 } s = {.link = {.bright = -1, .lights = -1}, .preview_level = -1};
 
+/* The level last written to the panel, for GET /api/status (app_ui_panel_level()). */
+static volatile int s_panel_level = -1;
+
+/* Every write to the backlight goes through here, so what the panel is at can be read back. */
+static void panel_set(int percent)
+{
+    s_panel_level = percent;
+    bsp_display_brightness_set(percent);
+}
+
+void app_ui_priv_panel_set(int percent)
+{
+    panel_set(percent);
+}
+
+int app_ui_panel_level(void)
+{
+    return s_panel_level;
+}
+
 /* ------------------------------------------------------------ shared with settings -- */
 
 void app_ui_priv_apply_rotation(app_settings_rotation_t rotation)
@@ -324,7 +344,7 @@ static void off_screen_hide(void)
         s.off_notice = NULL;
         if (s.upd_screen == NULL) { /* the update screen keeps the dial hidden while it is up */
             lv_obj_remove_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
-            bsp_display_brightness_set(app_ui_panel_brightness());
+            panel_set(app_ui_panel_brightness());
         }
     }
 }
@@ -402,7 +422,7 @@ static void off_screen_show(void)
      */
     lv_obj_add_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
     s.off_timer = lv_timer_create(off_timer_cb, OFF_TICK_MS, NULL);
-    bsp_display_brightness_set(LV_MIN(app_settings_get()->brightness, OFF_BRIGHTNESS_MAX));
+    panel_set(LV_MIN(app_settings_get()->brightness, OFF_BRIGHTNESS_MAX));
 }
 
 static void peek_timer_cb(lv_timer_t *t)
@@ -445,7 +465,7 @@ uint8_t app_ui_panel_brightness(void)
 void app_ui_priv_apply_brightness(void)
 {
     if (s.off_screen == NULL || s.upd_screen != NULL) {
-        bsp_display_brightness_set(app_ui_panel_brightness());
+        panel_set(app_ui_panel_brightness());
     }
 }
 
@@ -553,7 +573,7 @@ static void upd_screen_create(void)
 
     lv_obj_add_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
     /* Readable even over the engine-off screen, which dims the panel. */
-    bsp_display_brightness_set(app_ui_panel_brightness());
+    panel_set(app_ui_panel_brightness());
 }
 
 void app_ui_show_update(const char *title, const char *detail, int percent, bool failed)
@@ -607,10 +627,10 @@ void app_ui_hide_update(void)
     s.upd_detail  = NULL;
 
     if (s.off_screen != NULL) {
-        bsp_display_brightness_set(LV_MIN(app_settings_get()->brightness, OFF_BRIGHTNESS_MAX));
+        panel_set(LV_MIN(app_settings_get()->brightness, OFF_BRIGHTNESS_MAX));
     } else {
         lv_obj_remove_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
-        bsp_display_brightness_set(app_ui_panel_brightness());
+        panel_set(app_ui_panel_brightness());
     }
 }
 
