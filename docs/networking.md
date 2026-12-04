@@ -261,11 +261,15 @@ update task's: it never writes flash, and formatting the report's floats needs t
 parser and the brightness rule checked on the host (`test_link`). Owed: the gauge following the
 wheel at night, the headlamp switch, *Capture now*, and the boot log's internal heap.
 
-**Not yet run on a board** (2026-11-27). Checked: the firmware builds; the frame parsing, on the
-host against the display's exact frames; the display's end against a scripted gauge on Windows.
-Owed: a gauge on the display's hotspot answering, its readings logged, a face driven by a catalog
-id, brightness following, and the internal heap and largest DMA block in the boot log against
-the last figures in [performance.md](performance.md).
+**Run with a real gauge** (2026-12-02, firmware `61a8498`, against the display on the Pi), on a home
+network and then on the display's hotspot: the beacon reached the gauge on both, its reports arrived
+at the display about 8 times a second, the beacon's `bright` followed the dash dimmer, and a face
+whose `<source channel>` was `engine.boost_pressure` showed a replayed drive's boost, sent at 20 a
+second in psi (seen in `/api/screenshot`). `/api/status` read an internal heap minimum of 14,255
+bytes after 20 minutes on the hotspot with the link running. Owed: the gauge's readings arriving in
+the display's `gauge.*` signals and a capture's `.gauges.csv`, a face on a catalog id on the road,
+the `dimmer`/`lights` fields and the Car dimmer mode (ADR 0018), and the boot log's internal heap
+and largest DMA block against the last figures in [performance.md](performance.md).
 
 ## OTA
 
