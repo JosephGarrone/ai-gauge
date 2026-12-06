@@ -10075,7 +10075,7 @@
 				)
 			)
 		)
-		(property "Value" "SRP7028A-150M"
+		(property "Value" "SLO0630H150MTT"
 			(at 158.75 24.13 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -10118,7 +10118,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1847948"
+		(property "LCSC" "C182182"
 			(at 158.75 26.67 0)
 			(hide yes)
 			(show_name no)
@@ -11163,6 +11163,17 @@
 			)
 		)
 		(property "Description" "I2C-bus digital temperature sensor and thermal watchdog, VSSOP-8"
+			(at 95.25 182.88 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "FT Rotation Offset" "90"
 			(at 95.25 182.88 0)
 			(hide yes)
 			(show_name no)
@@ -13033,6 +13044,17 @@
 			)
 		)
 		(property "Description" ""
+			(at 129.54 35.56 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "FT Rotation Offset" "270"
 			(at 129.54 35.56 0)
 			(hide yes)
 			(show_name no)

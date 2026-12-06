@@ -357,6 +357,12 @@ PWR_FLAG; the project's pin map rates that pair a warning rather than an error).
 - **Production files** regenerated with the Fabrication Toolkit (`production/` is gitignored, so
   they exist only where they were generated). J1–J4 and J6 stay hand-soldered and out of the BOM;
   the LCSC numbers to have JLCPCB fit the PA headers are in [rear-pcb-parts.md](rear-pcb-parts.md#bill-of-materials).
+- **Assembly rotation:** U1 and U6 carry an `FT Rotation Offset` field (270 and 90) because the
+  toolkit's rotation table gave U1 no correction and matched U6 (VSSOP-8 3×3) to the wrong rule;
+  JLCPCB's placement preview showed both 90° out. Regenerated `positions.csv` gives both 270°.
+- **L1** changed to Sunltech SLO0630H150MTT (LCSC C182182, 15µH, Isat 5A) because the SRP7028A-150M
+  was out of stock at JLCPCB (2026-12-07). The SRP7028A footprint is kept; check the pad fit
+  against the SLO0630H drawing in JLCPCB's placement preview before paying.
 
 ## Open questions
 

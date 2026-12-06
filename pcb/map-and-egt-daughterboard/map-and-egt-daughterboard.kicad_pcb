@@ -2174,6 +2174,17 @@
 				)
 			)
 		)
+		(property "FT Rotation Offset" "90"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "ff1bdd55-ea5f-429b-8d47-24629aec838d")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(property ki_fp_filters "VSSOP*3x3mm*P0.65mm*")
 		(path "/9d2954d1-7322-452f-b0a8-b8f6d54a9279")
 		(sheetname "/")
@@ -7394,6 +7405,17 @@
 				)
 			)
 		)
+		(property "FT Rotation Offset" "270"
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "7c5e14f5-bff1-4032-aeb8-88e089f5da80")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
 		(path "/d716003d-e6db-44e0-bcc2-cdc841f5ea12")
 		(sheetname "/")
 		(sheetfile "map-and-egt-daughterboard.kicad_sch")
@@ -10208,7 +10230,7 @@
 				)
 			)
 		)
-		(property "Value" "SRP7028A-150M"
+		(property "Value" "SLO0630H150MTT"
 			(at 0 4.5 90)
 			(layer "F.Fab")
 			(hide yes)
@@ -10246,7 +10268,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C1847948"
+		(property "LCSC" "C182182"
 			(at 0 0 90)
 			(unlocked yes)
 			(layer "F.Fab")

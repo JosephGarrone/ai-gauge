@@ -44,7 +44,7 @@ the BOM and placement files and fitted after assembly.
 | D1 | SMBJ24CA | — | C78416 | `Device:D_TVS` | `Diode_SMD:D_SMB` |
 | D2 | SS210 (100V 2A Schottky) | — | C14996 | `Diode:SS210` | `Diode_SMD:D_SMA` |
 | U1 | LMR38020SDDAR | TI | C3192337 | `Project Lib:LMR38020SDDAR` | `Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm` |
-| L1 | SRP7028A-150M | Bourns | C1847948 | `Device:L` | `Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm` |
+| L1 | SLO0630H150MTT (was SRP7028A-150M, out of stock) | Sunltech | C182182 | `Device:L` | `Inductor_SMD:L_Bourns_SRP7028A_7.3x6.6mm` |
 | U2 | LM66100DCKR | TI | C2869734 | `Power_Management:LM66100DCK` | `Package_TO_SOT_SMD:SOT-363_SC-70-6` |
 | U3 | TPS2553DBVR | TI | C55266 | `Project Lib:TPS2553DBVR` | `Package_TO_SOT_SMD:SOT-23-6` |
 | U4 | ADS1115IDGSR | TI | C37593 | `Analog_ADC:ADS1115IDGS` | `Package_SO:TSSOP-10_3x3mm_P0.5mm` |
@@ -345,6 +345,7 @@ extending.
 - BHFUSE [BSMD1812](https://www.lcsc.com/product-detail/C883154.html) (LCSC C883154)
 - Bourns
   [SRP7028A](https://www.bourns.com/docs/Product-Datasheets/SRP7028A.pdf)
+- Sunltech SLO0630H150MTT ([LCSC C182182](https://www.lcsc.com/product-detail/C182182.html)), the in-stock replacement for L1
 - JST [PA family catalogue](https://www.jst-mfg.com/product/pdf/jpn/PA-F.pdf) (Japanese; the English
   `ePA.pdf` link is dead). Product page: https://www.jst-mfg.com/product/index.php?series=189
 - KiCad [footprint](https://gitlab.com/kicad/libraries/kicad-footprints) and
