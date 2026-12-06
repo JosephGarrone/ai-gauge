@@ -43,6 +43,16 @@ whose `ota.json` says `"version":"1.2.0"` (the `v` is stripped) and whose image 
 `fw`. `/releases/latest/` skips releases marked as pre-releases, but `release.yml`
 does not mark any, so a `v1.2.0-rc1` tag is offered like any other.
 
+## Bundled into OBD Display releases
+
+obd-display carries this repository as a git submodule (`ai-gauge/`), and its release job builds
+the firmware at the submodule's commit and ships it inside the Pi package (`gauge-firmware/`, with
+an `ota.json` of the same shape as above) and as assets on its own release. The display can then
+image the gauges from the copy it carries, with no internet in the car. The version compiled in is
+the submodule commit's `v*` tag with the `v` stripped, or `0.0.0-dev+<sha>` when the commit is
+untagged, which no gauge or display treats as newer than anything. **So to ship firmware with the
+display: tag here, then move obd-display's submodule to that tag.**
+
 ## `pages.yml` — the GitHub Pages site
 
 A Pages deploy replaces the whole site, so this one workflow always assembles all of it:
