@@ -6,8 +6,8 @@ The protocol is in [networking.md](../networking.md#the-obd-display-link).
 
 ## Context
 
-The fitted MAP sensor (0-5 V, absolute, 14.5 bar) reads about half what the PCM reports, and
-setting its transfer function by hand from a few readings is slow and imprecise. The OBD Display
+The fitted MAP sensor (0-5 V, absolute, 14.5 bar) reads about 3 psi high near the top
+of its use (27 psi boost on the gauge against 24 psi from the PCM, 7 Dec 2026), and setting its transfer function by hand from a few readings is slow and imprecise. The OBD Display
 already has both numbers: the PCM's manifold pressure (polled about 19 times a second) and the
 gauge's `map` in every link report (10 a second). The owner asked for the display to work out the
 correction and put it on the gauge. An earlier calibration change (the cal blob's version bump on
