@@ -336,6 +336,13 @@ and the boot log's largest DMA block against the last figures in [performance.md
   initialise does. Verified: a build whose WiFi could not initialise logged
   `not confirming this image: networking failed to start`. Before this, a build that lost WiFi
   confirmed itself 15s later and could only be recovered over USB.
+- **A failed start is retried** (2026-12-07): `app_main` calls `net_svc_start()` again every 3 s,
+  up to 20 times, once the splash has handed over; each call repeats only the steps that failed
+  (`esp_wifi_init()` frees what it took when it fails). Before this one failed start, usually
+  `esp_wifi_init()` short of internal DMA memory at boot, left the gauge off the network until the
+  next power cycle, its Network page showing a bare "off". The page now adds "WiFi did not start"
+  and the error, and the log line `start failed at <step>` gives the internal free heap and largest
+  DMA block at the time. The image confirms itself only if a retry succeeds.
 
 ## Updates from GitHub
 

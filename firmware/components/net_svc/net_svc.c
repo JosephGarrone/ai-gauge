@@ -13,6 +13,7 @@
 
 #include "esp_check.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
@@ -38,6 +39,11 @@ static const char *TAG = "net_svc";
 static struct {
     bool started;
     bool netif_ready;
+    /* Steps of net_svc_start() already done, so a start that failed part-way can be retried. */
+    bool wifi_inited;
+    bool wifi_handler;
+    bool ip_handler;
+    bool configured; /* storage mode and hostname */
 
     esp_netif_t *sta_netif;
     esp_netif_t *ap_netif;
@@ -372,6 +378,31 @@ esp_err_t net_svc_set_credentials(const char *ssid, const char *password)
 
 /* --------------------------------------------------------------------- lifecycle --- */
 
+/* Records why the last start failed, for the Network page, and logs the memory it had. */
+static esp_err_t start_failed(esp_err_t err, const char *step)
+{
+    ESP_LOGE(TAG, "start failed at %s: %s (internal free %u B, largest DMA block %u B)", step,
+             esp_err_to_name(err), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
+    STATUS_LOCK();
+    s.status.start_err = err;
+    STATUS_UNLOCK();
+    return err;
+}
+
+#define START_STEP(x, step)                    \
+    do {                                       \
+        esp_err_t err_ = (x);                  \
+        if (err_ != ESP_OK) {                  \
+            return start_failed(err_, (step)); \
+        }                                      \
+    } while (0)
+
+/*
+ * Every step is skipped once done, so after a failure (most likely esp_wifi_init() or
+ * esp_wifi_start() short of internal DMA memory) the caller can simply call this again.
+ * esp_wifi_init() releases what it took when it fails.
+ */
 esp_err_t net_svc_start(const net_svc_callbacks_t *callbacks)
 {
     ESP_RETURN_ON_FALSE(!s.started, ESP_ERR_INVALID_STATE, TAG, "already started");
@@ -381,11 +412,11 @@ esp_err_t net_svc_start(const net_svc_callbacks_t *callbacks)
     }
 
     if (!s.netif_ready) {
-        ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "netif_init");
+        START_STEP(esp_netif_init(), "netif_init");
 
         esp_err_t err = esp_event_loop_create_default();
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-            ESP_RETURN_ON_ERROR(err, TAG, "event_loop");
+            return start_failed(err, "event_loop");
         }
 
         s.sta_netif = esp_netif_create_default_wifi_sta();
@@ -398,41 +429,57 @@ esp_err_t net_svc_start(const net_svc_callbacks_t *callbacks)
      * internal memory, and WiFi initialisation fragments internal RAM badly. Started after
      * WiFi, with the audio buffers also claimed, httpd_start() failed outright and left the
      * device with no API and no way to update it over the network. The server listens on
-     * all interfaces, so it simply starts answering once the network comes up.
+     * all interfaces, so it simply starts answering once the network comes up. A no-op on a
+     * retry once it runs.
      */
     if (net_svc_http_start() != ESP_OK) {
         ESP_LOGE(TAG, "HTTP server failed to start; config upload and OTA are unavailable");
     }
 
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_RETURN_ON_ERROR(esp_wifi_init(&cfg), TAG, "wifi_init");
-
-    ESP_RETURN_ON_ERROR(esp_event_handler_instance_register(
-                            WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event_handler, NULL, NULL),
-                        TAG, "wifi events");
-    ESP_RETURN_ON_ERROR(esp_event_handler_instance_register(
-                            IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event_handler, NULL, NULL),
-                        TAG, "ip events");
-
-    /* Credentials in NVS survive a reflash, so the radio never needs flash write access. */
-    ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "wifi_set_storage");
-
-    set_hostname();
-    if (s.sta_netif != NULL) {
-        esp_netif_set_hostname(s.sta_netif, s.status.hostname);
+    if (!s.wifi_inited) {
+        wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+        START_STEP(esp_wifi_init(&cfg), "wifi_init");
+        s.wifi_inited = true;
     }
 
-    const esp_timer_create_args_t timer_args = {
-        .callback = retry_timer_cb,
-        .name     = "net_retry",
-    };
-    ESP_RETURN_ON_ERROR(esp_timer_create(&timer_args, &s.retry_timer), TAG, "retry timer");
+    /* The handlers stay registered across net_svc_stop(), so they are registered once only. */
+    if (!s.wifi_handler) {
+        START_STEP(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID,
+                                                       wifi_event_handler, NULL, NULL),
+                   "wifi events");
+        s.wifi_handler = true;
+    }
+    if (!s.ip_handler) {
+        START_STEP(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
+                                                       wifi_event_handler, NULL, NULL),
+                   "ip events");
+        s.ip_handler = true;
+    }
+
+    if (!s.configured) {
+        /* Credentials in NVS survive a reflash, so the radio never needs flash write access. */
+        START_STEP(esp_wifi_set_storage(WIFI_STORAGE_RAM), "wifi_set_storage");
+
+        set_hostname();
+        if (s.sta_netif != NULL) {
+            esp_netif_set_hostname(s.sta_netif, s.status.hostname);
+        }
+        s.configured = true;
+    }
+
+    if (s.retry_timer == NULL) {
+        const esp_timer_create_args_t timer_args = {
+            .callback = retry_timer_cb,
+            .name     = "net_retry",
+        };
+        START_STEP(esp_timer_create(&timer_args, &s.retry_timer), "retry timer");
+    }
 
     char ssid[NET_SVC_SSID_LEN] = {0};
     char pass[64]               = {0};
 
     if (load_credentials(ssid, sizeof(ssid), pass, sizeof(pass))) {
-        ESP_RETURN_ON_ERROR(start_sta_mode(ssid, pass), TAG, "sta mode");
+        START_STEP(start_sta_mode(ssid, pass), "sta mode");
     } else {
         start_ap_mode();
     }
@@ -442,6 +489,9 @@ esp_err_t net_svc_start(const net_svc_callbacks_t *callbacks)
     net_svc_update_start();
 
     s.started = true;
+    STATUS_LOCK();
+    s.status.start_err = ESP_OK;
+    STATUS_UNLOCK();
     ESP_LOGI(TAG, "started (%s)", net_svc_state_str(s.status.state));
     return ESP_OK;
 }
@@ -464,6 +514,8 @@ esp_err_t net_svc_stop(void)
 
     esp_wifi_stop();
     esp_wifi_deinit();
+    s.wifi_inited = false;
+    s.configured  = false; /* esp_wifi_set_storage() needs a fresh esp_wifi_init() */
 
     s.started = false;
     STATUS_LOCK();

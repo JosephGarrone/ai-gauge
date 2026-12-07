@@ -53,6 +53,13 @@ static const char *TAG = "app_main";
 
 /* Pause between the UI coming up and WiFi claiming its internal memory (see app_main()). */
 #define NET_START_SETTLE_MS 1000
+/*
+ * If networking fails to start (WiFi short of internal DMA memory, which the first frames' and
+ * startup's transient allocations can cause), try again this often, this many times, rather than
+ * leave the gauge off the network until the next power cycle.
+ */
+#define NET_START_RETRY_MS  3000
+#define NET_START_RETRIES   20
 /* Longest the boot splash waits for the rear board's first ADC conversion (see app_main()). */
 #define FIRST_READING_MAX_MS 1000
 
@@ -914,6 +921,11 @@ static void network_status_timer_cb(lv_timer_t *t)
         snprintf(detail, sizeof(detail), "%s", net.ssid);
         break;
     case NET_SVC_DISABLED:
+        if (net.start_err != ESP_OK) {
+            /* Startup failed (app_main retries it): say why instead of a bare "off". */
+            snprintf(detail, sizeof(detail), "WiFi did not start\n%s", esp_err_to_name(net.start_err));
+        }
+        break;
     case NET_SVC_FAILED:
     default:
         break;
@@ -1332,12 +1344,23 @@ void app_main(void)
     wait_for_first_reading();
     app_ui_splash_release();
 
+    /*
+     * A failed start is retried here, after the splash has handed over, so the dial is never held
+     * up by it. Each try repeats only the steps that failed (net_svc_start()).
+     */
+    for (int i = 1; !net_ok && i <= NET_START_RETRIES; i++) {
+        vTaskDelay(pdMS_TO_TICKS(NET_START_RETRY_MS));
+        net_ok = (net_svc_start(NULL) == ESP_OK);
+        ESP_LOGW(TAG, "networking start, retry %d of %d: %s", i, NET_START_RETRIES,
+                 net_ok ? "started" : "failed");
+    }
+
     /* Last thing at startup: arm the delayed confirmation (see ota_confirm_timer_cb). */
     const esp_timer_create_args_t confirm_args = {.callback = ota_confirm_timer_cb, .name = "ota_confirm"};
     esp_timer_handle_t            confirm_timer = NULL;
     /*
-     * An image whose networking failed to start cannot be updated remotely, so it must not
-     * confirm itself: leaving it unconfirmed lets the bootloader return to the previous
+     * An image whose networking failed to start, retries included, cannot be updated remotely,
+     * so it must not confirm itself: leaving it unconfirmed lets the bootloader return to the previous
      * image after the next reset. A missing WiFi network does not count as a failure --
      * net_svc_start() only fails when the stack itself cannot initialise.
      */

@@ -39,6 +39,8 @@ typedef struct {
     char            ip[NET_SVC_IP_LEN];
     char            hostname[NET_SVC_SSID_LEN];
     int8_t          rssi;
+    /** Why the last net_svc_start() failed (state stays NET_SVC_DISABLED), else ESP_OK. */
+    esp_err_t       start_err;
 } net_svc_status_t;
 
 /**
@@ -126,6 +128,10 @@ typedef struct {
  *
  * Returns as soon as the tasks are running; connection happens in the background and is
  * retried indefinitely. Never blocks the caller waiting for an association.
+ *
+ * Fails only when the stack itself cannot start, in practice WiFi short of internal DMA memory
+ * at boot; the status then carries the error in `start_err`. Safe to call again after a failure:
+ * the steps that succeeded are not repeated.
  */
 esp_err_t net_svc_start(const net_svc_callbacks_t *callbacks);
 
