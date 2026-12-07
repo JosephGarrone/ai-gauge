@@ -422,6 +422,9 @@ static void close_page(void)
     g.dim_status      = NULL;
     g.page_back       = NULL;
     g.net_reset_armed = false;
+    /* Anything a page changed and has not yet written (both are no-ops when nothing is pending). */
+    app_settings_commit();
+    sensor_hub_save_cal();
     /* A page may have previewed a level, or changed the brightness the arc shows. */
     app_ui_priv_preview_brightness(-1);
     home_refresh_brightness();
@@ -706,10 +709,15 @@ static int step_on_grid(int v, int step, int dir, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-/* User data is +1 or -1. A tap steps once, holding repeats, and the value is saved on release. */
+/*
+ * User data is +1 or -1. A tap steps once and is saved at once; holding repeats and is saved on
+ * release. LVGL sends RELEASED before SHORT_CLICKED, so a save on release alone would run before a
+ * tap's step and leave it unsaved until something else wrote flash.
+ */
 static void dimmer_step_cb(lv_event_t *e)
 {
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_RELEASED) {
         app_settings_commit();
         return;
     }
@@ -751,6 +759,9 @@ static void dimmer_step_cb(lv_event_t *e)
     }
     dimmer_refresh();
     dimmer_tick(NULL);
+    if (code == LV_EVENT_SHORT_CLICKED) {
+        app_settings_commit();
+    }
 }
 
 /* Takes the live dimmer reading as the selected end: turn the car's wheel to that end, then tap. */
@@ -1161,11 +1172,12 @@ static void cal_pick_cb(lv_event_t *e)
     cal_refresh();
 }
 
-/* User data is +1 or -1. A tap steps once, holding repeats, and the value is saved on release. */
+/* User data is +1 or -1. Saved as dimmer_step_cb() saves: a tap at once, a hold on release. */
 static void cal_step_cb(lv_event_t *e)
 {
-    int dir = (int)(intptr_t)lv_event_get_user_data(e);
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    int             dir  = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_RELEASED) {
         sensor_hub_save_cal();
         return;
     }
@@ -1196,6 +1208,9 @@ static void cal_step_cb(lv_event_t *e)
     }
     sensor_hub_set_cal(&cal);
     cal_refresh(); /* shows the value after clamping */
+    if (code == LV_EVENT_SHORT_CLICKED) {
+        sensor_hub_save_cal();
+    }
 }
 
 static lv_obj_t *icon_button(lv_obj_t *parent, int32_t size, const char *icon)

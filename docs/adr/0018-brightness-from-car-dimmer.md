@@ -34,9 +34,9 @@ for each gauge to work out its brightness from the car's dimmer itself, tuned on
    information, so they share one level; a separate day setting would leave the arc controlling
    only the no-display case.
 5. **Tuned on a sub-page of Display, Car dimmer**, with Calibrate's picker: ‹ › over five values
-   (day level, the two night levels, the two dimmer ends), − / + to step, saved on release, and
-   *Capture now* on a dimmer end, which takes the live reading. A level that is stepped is shown
-   on the panel until another value is picked or the page closes, so night levels can be judged
+   (day level, the two night levels, the two dimmer ends), − / + to step, saved on each tap or
+   on release of a hold, and *Capture now* on a dimmer end, which takes the live reading. A level
+   that is stepped is shown on the panel until another value is picked or the page closes, so night levels can be judged
    in daylight. The page shows what the car is sending and the resulting level.
 6. **Defaults**: dimmer ends 0.0 % and 75.5 % (where the dimmer settles at its brightest in the
    display's captures), levels 15 % and 50 %: what the gauge did before by default (50 % × the

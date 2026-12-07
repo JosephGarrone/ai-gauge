@@ -264,7 +264,8 @@ void app_ui_priv_apply_pixel_shift(void)
 /*
  * The engine-off screen: the panel nearly all black (AMOLED pixels off), and one small box saying why,
  * drifting across the round panel and bouncing off its edge like an old DVD player's logo, so no
- * pixel stays lit for long. It must be readable, so it runs at the user's brightness, capped.
+ * pixel stays lit for long. It must be readable, so it runs at the dial's brightness (night
+ * dimming included, so it is never brighter than the dial at night), capped.
  */
 #define OFF_BRIGHTNESS_MAX 40     /* percent */
 #define OFF_TICK_MS        50     /* 20 moves a second: smooth, and each dirties only the box */
@@ -275,6 +276,11 @@ void app_ui_priv_apply_pixel_shift(void)
 /* Muted, night-safe border colours, one per bounce: the needle cyan, amber, the caption grey. */
 static const uint32_t k_off_hues[] = {0x17caff, 0xffb000, 0x8f9aa0, 0x5ad17a};
 #define OFF_HUES (sizeof(k_off_hues) / sizeof(k_off_hues[0]))
+
+static uint8_t off_level(void)
+{
+    return LV_MIN(app_ui_panel_brightness(), OFF_BRIGHTNESS_MAX);
+}
 
 static void off_place(void)
 {
@@ -422,7 +428,7 @@ static void off_screen_show(void)
      */
     lv_obj_add_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
     s.off_timer = lv_timer_create(off_timer_cb, OFF_TICK_MS, NULL);
-    panel_set(LV_MIN(app_settings_get()->brightness, OFF_BRIGHTNESS_MAX));
+    panel_set(off_level());
 }
 
 static void peek_timer_cb(lv_timer_t *t)
@@ -466,6 +472,8 @@ void app_ui_priv_apply_brightness(void)
 {
     if (s.off_screen == NULL || s.upd_screen != NULL) {
         panel_set(app_ui_panel_brightness());
+    } else {
+        panel_set(off_level()); /* the engine-off screen follows the headlamps and dimmer too */
     }
 }
 
@@ -627,7 +635,7 @@ void app_ui_hide_update(void)
     s.upd_detail  = NULL;
 
     if (s.off_screen != NULL) {
-        panel_set(LV_MIN(app_settings_get()->brightness, OFF_BRIGHTNESS_MAX));
+        panel_set(off_level());
     } else {
         lv_obj_remove_flag(s.tileview, LV_OBJ_FLAG_HIDDEN);
         panel_set(app_ui_panel_brightness());

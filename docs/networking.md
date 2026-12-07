@@ -230,9 +230,9 @@ with nothing configured on either side:
     display's full brightness. With no `bright`, the gauge's own brightness.
   - **Off**: the gauge's own brightness.
 
-  Five seconds after the last beacon the gauge's own setting returns. The engine-off screen's
-  dimming still wins. The display's own map is dimmer 0 % → 25 % panel, 75 % → 100 %, with the same
-  headlamp rule; the gauge keeps its own levels because an AMOLED and the display's LCD backlight
+  Five seconds after the last beacon the gauge's own setting returns. The engine-off screen runs
+  at this level capped at 40 %, so at night it dims with the dial. The display's own map is
+  dimmer 0 % → 25 % panel, 75 % → 100 %, with the same headlamp rule; the gauge keeps its own levels because an AMOLED and the display's LCD backlight
   need different curves.
 - **The gauge shows the link** on Settings → Network ("OBD Display 10.42.0.1", the last beacon's
   source, or "OBD Display not heard" after 5 s without one) and, with what the car sends, on the

@@ -40,8 +40,9 @@ The owner also asked for a running chart of the last 30/60/120 s.
    an opaque **engine-off screen** on `lv_layer_top()` hides the dial and leaves the panel black
    apart from a small bordered box, "DISPLAY OFF / start engine or / tap screen to wake" (wording from 2026-11-28) in 20 px, that
    drifts at 30 px/s and bounces off the round edge like an old DVD logo, changing border colour at
-   each bounce. It runs at the user's brightness capped at 40%, so it stays readable. A tap shows the
-   dial for a minute. No reading (no
+   each bounce. It runs at the dial's brightness capped at 40%, so it stays readable and, with the
+   night dimming of [ADR 0018](0018-brightness-from-car-dimmer.md) included, is never brighter than
+   the dial. A tap shows the dial for a minute. No reading (no
    board, a fault) counts as running.
 
 7. **What a gauge measures is an icon, not a word** (`<icon>`, a static shape baked into the face):
