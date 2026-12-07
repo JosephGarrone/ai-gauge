@@ -11,6 +11,7 @@
 #include <ctype.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -797,6 +798,59 @@ static esp_err_t update_install_post(httpd_req_t *req)
  * The sensor board's raw state, for validating one on the bench without looking at the dial. Same
  * numbers as the settings page's raw view.
  */
+/*
+ * POST /api/sensors/map-trim, form-encoded "scale=1.987&offset=-2.4": MAP reads scale × MAP +
+ * offset (kPa) from here on. The OBD Display sends it after fitting the gauge's MAP to the engine
+ * computer's (docs/networking.md, "Trimming MAP"). Only the MAP transfer function and zero change.
+ */
+static esp_err_t map_trim_post(httpd_req_t *req)
+{
+    size_t len  = 0;
+    char  *body = read_body(req, &len);
+    if (body == NULL) {
+        return send_json_error(req, "400 Bad Request", "missing body");
+    }
+    char scale_s[24] = {0};
+    char offset_s[24] = {0};
+    bool have_scale = form_field(body, "scale", scale_s, sizeof(scale_s));
+    form_field(body, "offset", offset_s, sizeof(offset_s));
+    free(body);
+
+    char *end   = NULL;
+    float scale = have_scale ? strtof(scale_s, &end) : NAN;
+    if (!have_scale || end == scale_s) {
+        return send_json_error(req, "400 Bad Request", "scale is required");
+    }
+    float offset = 0.0f;
+    if (offset_s[0] != '\0') {
+        offset = strtof(offset_s, &end);
+        if (end == offset_s) {
+            return send_json_error(req, "400 Bad Request", "offset is not a number");
+        }
+    }
+
+    char      msg[96];
+    esp_err_t err = sensor_hub_trim_map(scale, offset, msg, sizeof(msg));
+    if (err == ESP_ERR_INVALID_ARG) {
+        return send_json_error(req, "422 Unprocessable Entity", msg);
+    }
+
+    sensor_hub_cal_t cal;
+    sensor_hub_get_cal(&cal);
+    char reply[320];
+    snprintf(reply, sizeof(reply),
+             "{\"ok\":%s,\"message\":\"%s\",\"map_v_lo\":%.4f,\"map_v_hi\":%.4f,"
+             "\"map_p_lo_kpa\":%.2f,\"map_p_hi_kpa\":%.2f,\"map_gauge\":%s,\"zero_kpa\":%.2f}",
+             err == ESP_OK ? "true" : "false", msg, (double)cal.map_v_lo, (double)cal.map_v_hi,
+             (double)cal.map_p_lo_kpa, (double)cal.map_p_hi_kpa, cal.map_gauge ? "true" : "false",
+             (double)cal.zero_kpa);
+    if (err != ESP_OK) {
+        httpd_resp_set_status(req, "500 Internal Server Error");
+    }
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, reply);
+}
+
 static esp_err_t sensors_get(httpd_req_t *req)
 {
     char origin[ORIGIN_LEN];
@@ -1248,6 +1302,7 @@ esp_err_t net_svc_http_start(void)
         {.uri = "/api/wifi",         .method = HTTP_POST,   .handler = wifi_post},
         {.uri = "/api/ota",          .method = HTTP_POST,   .handler = ota_post},
         {.uri = "/api/sensors",      .method = HTTP_GET,    .handler = sensors_get},
+        {.uri = "/api/sensors/map-trim", .method = HTTP_POST, .handler = map_trim_post},
         {.uri = "/api/update",       .method = HTTP_GET,    .handler = update_get},
         {.uri = "/api/update/check", .method = HTTP_POST,   .handler = update_check_post},
         {.uri = "/api/update/install", .method = HTTP_POST, .handler = update_install_post},

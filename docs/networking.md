@@ -65,6 +65,7 @@ Served on port 80, at most four concurrent connections.
 | `POST` | `/api/wifi` | Form-encoded `ssid` and `password`; used by the setup page |
 | `POST` | `/api/ota` | Raw application image as the body, `application/octet-stream` with a `Content-Length`; see [OTA](#ota) |
 | `GET` | `/api/sensors` | Sensor board state: per-input raw ADC code, pin voltage, reads/s and count; channel values; MAP volts at the connector (`map_v`) and the zero in use (`zero_kpa`); faults; last I2C bus scan |
+| `POST` | `/api/sensors/map-trim` | Form-encoded `scale` and `offset` (kPa): MAP reads `scale × MAP + offset` from now on, saved; only the MAP line and zero change. See [Trimming MAP](#the-obd-display-link) |
 | `GET` | `/api/update` | `{"state","running","latest","target","progress","message","repo"}`, see [Updates from GitHub](#updates-from-github); also follows a push to `/api/ota` |
 | `POST` | `/api/update/check` | Look for a newer release now (`202`; `409` with no connection or while busy) |
 | `POST` | `/api/update/install` | Install the release a check found (`202`; `409` if there is none) |
@@ -194,10 +195,15 @@ with nothing configured on either side:
   100 ms while a beacon has arrived in the last 5 s:
 
   ```json
-  {"t":"gauge","ver":1,"host":"ai-gauge-91e8","fw":"1.2.0","face":"boost","want":"boost",
+  {"t":"gauge","ver":1,"host":"ai-gauge-91e8","fw":"1.2.0","ms":812345,"face":"boost","want":"boost",
    "unit":"psi","boost":63.20,"map":164.53,"egt":452.10,"ignition":13.92,
    "sensor_supply":5.01,"cold_junction":31.20}
   ```
+
+  `ms` is the gauge's uptime in milliseconds as the report is built (the readings are at most one
+  10 ms sample older), so the display can put the readings on its own clock without Wi-Fi's
+  jitter (below, *Trimming MAP*). It was added to version 1 on 2026-12-07; a display ignores it
+  if absent.
 
   `face` is the stored face on screen ("" for the built-in one). `want` and `unit` are its
   `<source>` channel and unit. The sensor channels are `sensor_hub`'s, in its native units (kPa,
@@ -238,6 +244,21 @@ with nothing configured on either side:
   source, or "OBD Display not heard" after 5 s without one) and, with what the car sends, on the
   Car dimmer page. The dial shows nothing.
 
+- **Trimming MAP** ([ADR 0019](adr/0019-map-trim-from-obd.md)): the display fits the report's
+  `map` to the PCM's manifold pressure while driving and, when the user applies it, sends
+  `POST /api/sensors/map-trim` (form-encoded `scale=1.987&offset=-2.4`, the trim in kPa absolute:
+  MAP reads `scale × MAP + offset` from then on). The gauge moves its MAP line (the output voltages,
+  keeping the sensor's pressure range; the pressures only if the voltages would leave 0-5 V) and
+  carries the stored and in-use zero through the same trim, saves, and answers with the new line,
+  `{"ok":true,"message":"MAP trimmed x1.987 -2.4 kPa","map_v_lo":0.0000,"map_v_hi":2.5163,
+  "map_p_lo_kpa":0.00,"map_p_hi_kpa":1450.00,"map_gauge":false,"zero_kpa":101.20}`, or `422` with
+  `{"error":...}` if the trim is outside 0.2-5, ±200 kPa or what the sensor's line can hold. Every
+  other calibration value is untouched. For a gauge-reference sensor `offset` is ignored, since its
+  zero takes any offset out. The display works out the time alignment: the report's `ms` against
+  its arrival gives the gauge's clock (the smallest arrival-minus-uptime over ±20 s), and the lag
+  between the gauge's smoothed MAP and the PCM's is where their rates of change correlate best.
+  The fit uses steady readings only, binned by pressure; obd-display's
+  docs/desktop-app-architecture.md "Calibrating a gauge's MAP" has the method.
 - **Updates**: the display keeps the gauges on the latest release by pushing it to
   `POST /api/ota` (below, [OTA](#ota)), using the report's source address, `host` and `fw`. It
   compares the release's `version` with `fw` by the gauge's own rule (a `fw` that is not a plain

@@ -96,6 +96,11 @@ Both the divider ratio and the sensor transfer function are **configuration, not
 they live in `sensor_hub` calibration settings so a different sensor is a settings change, not
 a recompile.
 
+**Trimming against the PCM.** The OBD Display can fit the gauge's MAP to the engine computer's
+while driving and write the trim to the gauge (`POST /api/sensors/map-trim`,
+[ADR 0019](adr/0019-map-trim-from-obd.md)). The trim moves "Output at min / max" (the output shows
+as "Custom") and the zero, and nothing else in the calibration.
+
 ### Gauge vs absolute pressure
 
 A boost gauge conventionally reads **gauge pressure** (0 at atmospheric), while a MAP sensor

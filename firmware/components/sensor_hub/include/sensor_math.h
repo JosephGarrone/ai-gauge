@@ -66,6 +66,21 @@ bool sensor_math_egt_celsius(float probe_v, float cold_junction_c, float *egt_c)
 float sensor_math_linear(float v_out, float v_lo, float p_lo, float v_hi, float p_hi);
 
 /**
+ * @brief Re-express a linear MAP transfer function so it reads @p scale × p + @p offset.
+ *
+ * Used to trim a sensor against a reference (the OBD Display's MAP from the engine computer). The
+ * pressure range is kept and the output voltages moved, which is how a trim already shows on the
+ * settings page ("Output at min / max", a "Custom" output); only if those would leave 0-5 V, or come
+ * within 0.5 V of each other, are the voltages kept and the pressures moved instead, within
+ * [@p p_min, 1950] and [p_lo + 50, 2000] kPa as sensor_hub clamps them.
+ *
+ * @param scale  Must be finite and within 0.2-5.
+ * @return false, with nothing changed, if neither form can hold the trimmed line.
+ */
+bool sensor_math_map_trim(float *v_lo, float *p_lo, float *v_hi, float *p_hi, float scale,
+                          float offset, float p_min);
+
+/**
  * @brief Below what output, in volts, a MAP signal counts as disconnected.
  *
  * The divider pulls a disconnected signal to 0V. That only tells a missing sensor from a real

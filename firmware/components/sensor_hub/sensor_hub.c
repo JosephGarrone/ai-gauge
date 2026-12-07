@@ -213,7 +213,8 @@ static struct {
     float            zero_active; /* guarded by cal_lock */
     bool             auto_zeroed; /* guarded by cal_lock */
     bool             rezero;      /* guarded by cal_lock: the transfer function changed, auto-zero again */
-    bool             cal_dirty;   /* UI task only */
+    bool             refilter;    /* guarded by cal_lock: restart the MAP filters, keep the zero */
+    bool             cal_dirty;   /* UI task, and the HTTP task for a MAP trim */
     bool             cal_loaded;  /* app_main task, before the sensor task exists */
 
     sensor_hub_snapshot_t *snaps; /* [2], PSRAM */
@@ -767,11 +768,16 @@ static void sensor_task(void *arg)
         zero     = s.zero_active;
         rezero   = s.rezero;
         s.rezero = false;
+        bool refilter = s.refilter;
+        s.refilter    = false;
         taskEXIT_CRITICAL(&s.cal_lock);
         if (rezero) {
             t.auto_zero_done = false;
             t.map_samples    = 0;
             t.map_seen       = false;
+        } else if (refilter) {
+            /* A trim: the filters hold pressures through the old line, the zero is already moved. */
+            t.map_seen = false;
         }
 
         if (t.ads_ok) {
@@ -1132,4 +1138,37 @@ const char *sensor_hub_state_str(sensor_hub_state_t state)
     case SENSOR_HUB_OFF:
     default:                   return "off";
     }
+}
+
+esp_err_t sensor_hub_trim_map(float scale, float offset_kpa, char *msg, size_t msg_len)
+{
+    sensor_hub_cal_t c;
+    sensor_hub_get_cal(&c);
+
+    /* A gauge sensor's zero takes out any offset, so only its scale means anything. */
+    float off = c.map_gauge ? 0.0f : offset_kpa;
+    if (!isfinite(offset_kpa) || fabsf(offset_kpa) > 200.0f ||
+        !sensor_math_map_trim(&c.map_v_lo, &c.map_p_lo_kpa, &c.map_v_hi, &c.map_p_hi_kpa, scale, off,
+                              c.map_gauge ? MAP_P_MIN_KPA : 0.0f)) {
+        snprintf(msg, msg_len, "Not trimmed: x%.3f %+.1f kPa is out of range for this sensor",
+                 (double)scale, (double)offset_kpa);
+        return ESP_ERR_INVALID_ARG;
+    }
+    c.zero_kpa = scale * c.zero_kpa + off;
+    cal_sanitise(&c);
+
+    taskENTER_CRITICAL(&s.cal_lock);
+    s.zero_active = scale * s.zero_active + off;
+    s.cal         = c;
+    s.refilter    = true;
+    taskEXIT_CRITICAL(&s.cal_lock);
+    s.cal_dirty = true;
+
+    esp_err_t err = sensor_hub_save_cal();
+    ESP_LOGI(TAG, "MAP trimmed x%.4f %+.2f kPa: %.3f-%.3f V = %.1f-%.1f kPa, zero %.1f kPa",
+             (double)scale, (double)off, (double)c.map_v_lo, (double)c.map_v_hi,
+             (double)c.map_p_lo_kpa, (double)c.map_p_hi_kpa, (double)c.zero_kpa);
+    snprintf(msg, msg_len, err == ESP_OK ? "MAP trimmed x%.3f %+.1f kPa" : "MAP trimmed x%.3f %+.1f kPa, not saved",
+             (double)scale, (double)off);
+    return err;
 }

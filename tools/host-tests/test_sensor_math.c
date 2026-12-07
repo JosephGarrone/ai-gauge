@@ -185,6 +185,41 @@ static void test_units(void)
     CHECK(!sensor_math_to_unit(SENSOR_MATH_QTY_PRESSURE_KPA, 1.0f, "psia", &v), "prefix only");
 }
 
+static void test_map_trim(void)
+{
+    /* The fitted 0-5 V, 0-14.5 bar absolute sensor reading half: scale 2 keeps the range. */
+    float v_lo = 0.0f, p_lo = 0.0f, v_hi = 5.0f, p_hi = 1450.0f;
+    CHECK(sensor_math_map_trim(&v_lo, &p_lo, &v_hi, &p_hi, 2.0f, 0.0f, 0.0f), "x2 accepted");
+    CHECK(p_lo == 0.0f && p_hi == 1450.0f, "x2 keeps the pressures");
+    CHECK(NEAR(v_lo, 0.0, 1e-5) && NEAR(v_hi, 2.5, 1e-5), "x2 voltages %.4f-%.4f", v_lo, v_hi);
+    /* The trimmed line reads scale x old + offset everywhere. */
+    for (float v = 0.3f; v < 2.5f; v += 0.37f) {
+        float before = sensor_math_linear(v, 0.0f, 0.0f, 5.0f, 1450.0f);
+        float after  = sensor_math_linear(v, v_lo, p_lo, v_hi, p_hi);
+        CHECK(NEAR(after, 2.0 * before, 0.05), "x2 at %.2f V: %.2f vs %.2f", v, after, 2.0 * before);
+    }
+
+    /* Scale and offset together. */
+    v_lo = 0.5f; p_lo = 0.0f; v_hi = 4.5f; p_hi = 800.0f;
+    CHECK(sensor_math_map_trim(&v_lo, &p_lo, &v_hi, &p_hi, 1.1f, -5.0f, 0.0f), "1.1, -5 accepted");
+    for (float v = 0.6f; v < 4.4f; v += 0.5f) {
+        float before = sensor_math_linear(v, 0.5f, 0.0f, 4.5f, 800.0f);
+        float after  = sensor_math_linear(v, v_lo, p_lo, v_hi, p_hi);
+        CHECK(NEAR(after, 1.1 * before - 5.0, 0.05), "1.1,-5 at %.2f V: %.2f", v, after);
+    }
+
+    /* Reading high: the voltages would pass 5 V, so the pressures move instead. */
+    v_lo = 0.0f; p_lo = 0.0f; v_hi = 5.0f; p_hi = 800.0f;
+    CHECK(sensor_math_map_trim(&v_lo, &p_lo, &v_hi, &p_hi, 0.8f, 0.0f, 0.0f), "x0.8 accepted");
+    CHECK(v_lo == 0.0f && v_hi == 5.0f && NEAR(p_hi, 640.0, 1e-3), "x0.8 moves p_hi to %.1f", p_hi);
+
+    /* Nothing changes on a refusal. */
+    v_lo = 0.0f; p_lo = 0.0f; v_hi = 5.0f; p_hi = 800.0f;
+    CHECK(!sensor_math_map_trim(&v_lo, &p_lo, &v_hi, &p_hi, 7.0f, 0.0f, 0.0f), "scale 7 refused");
+    CHECK(!sensor_math_map_trim(&v_lo, &p_lo, &v_hi, &p_hi, NAN, 0.0f, 0.0f), "NaN refused");
+    CHECK(v_lo == 0.0f && p_lo == 0.0f && v_hi == 5.0f && p_hi == 800.0f, "unchanged");
+}
+
 int main(void)
 {
     struct {
@@ -192,6 +227,7 @@ int main(void)
         void (*fn)(void);
     } tests[] = {
         {"type_k_forward_matches_nist", test_type_k_forward_matches_nist},
+        {"map_trim",                    test_map_trim},
         {"type_k_inverse_matches_nist", test_type_k_inverse_matches_nist},
         {"type_k_round_trip",           test_type_k_round_trip},
         {"type_k_out_of_range",         test_type_k_out_of_range},

@@ -94,8 +94,9 @@ static void maybe_report(void)
 
     /* On this task's PSRAM stack; never a static, which would be internal RAM. */
     char buf[REPORT_MAX];
-    int  len = snprintf(buf, sizeof(buf), "{\"t\":\"gauge\",\"ver\":1,\"host\":\"%s\",\"fw\":\"%s\"",
-                        st.hostname, esp_app_get_description()->version);
+    /* "ms" is this gauge's uptime as the readings are taken, so the display can line them up in time. */
+    int  len = snprintf(buf, sizeof(buf), "{\"t\":\"gauge\",\"ver\":1,\"host\":\"%s\",\"fw\":\"%s\",\"ms\":%lld",
+                        st.hostname, esp_app_get_description()->version, (long long)(now / 1000));
     if (len <= 0 || len >= (int)sizeof(buf) - 2) {
         return;
     }

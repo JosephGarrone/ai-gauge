@@ -209,6 +209,22 @@ esp_err_t sensor_hub_save_cal(void);
 esp_err_t sensor_hub_zero_boost(char *msg, size_t msg_len);
 
 /**
+ * @brief Trim MAP so it reads @p scale × MAP + @p offset_kpa from here on, and save.
+ *
+ * For a fit against a reference such as the OBD Display's MAP from the engine computer
+ * (`POST /api/sensors/map-trim`, docs/networking.md). Only the transfer function and the zero
+ * change, so every other calibration value (EGT offset, dividers, smoothing) is kept: the trim is
+ * applied to the calibration in use and the stored blob keeps its layout and version. The zero in
+ * use and the stored one are carried through the same trim, so boost does not jump and no auto-zero
+ * is needed. For a gauge-reference sensor the offset is not used, since its zero absorbs any offset;
+ * the scale is applied about the zero.
+ *
+ * @param msg Filled with a one-line result for the user.
+ * @return ESP_ERR_INVALID_ARG if the trim is out of range or the transfer function cannot hold it.
+ */
+esp_err_t sensor_hub_trim_map(float scale, float offset_kpa, char *msg, size_t msg_len);
+
+/**
  * @brief Ask the sensor task to scan the whole bus for devices, once, at its next tick.
  *
  * The result lands in the snapshot's i2c_found. The task also scans once at startup. Costs a few

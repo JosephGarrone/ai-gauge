@@ -145,6 +145,41 @@ float sensor_math_linear(float v_out, float v_lo, float p_lo, float v_hi, float 
     return p_lo + (v_out - v_lo) * (p_hi - p_lo) / span;
 }
 
+bool sensor_math_map_trim(float *v_lo, float *p_lo, float *v_hi, float *p_hi, float scale,
+                          float offset, float p_min)
+{
+    if (!isfinite(scale) || !isfinite(offset) || scale < 0.2f || scale > 5.0f) {
+        return false;
+    }
+    float span = *v_hi - *v_lo;
+    if (fabsf(span) < 1e-6f) {
+        return false;
+    }
+    float k = (*p_hi - *p_lo) / span; /* kPa per volt */
+    if (fabsf(k) < 1e-6f) {
+        return false;
+    }
+
+    /* Keep the pressures: the trimmed line, scale × (p_lo + k (v - v_lo)) + offset, meets them at: */
+    float nv_lo = *v_lo + (*p_lo - offset - scale * *p_lo) / (scale * k);
+    float nv_hi = *v_lo + (*p_hi - offset - scale * *p_lo) / (scale * k);
+    if (nv_lo >= 0.0f && nv_lo <= 5.0f && nv_hi >= 0.0f && nv_hi <= 5.0f && fabsf(nv_hi - nv_lo) >= 0.5f) {
+        *v_lo = nv_lo;
+        *v_hi = nv_hi;
+        return true;
+    }
+
+    /* Keep the voltages instead. */
+    float np_lo = scale * *p_lo + offset;
+    float np_hi = scale * *p_hi + offset;
+    if (np_lo >= p_min && np_lo <= 1950.0f && np_hi >= np_lo + 50.0f && np_hi <= 2000.0f) {
+        *p_lo = np_lo;
+        *p_hi = np_hi;
+        return true;
+    }
+    return false;
+}
+
 /* An unplugged input reads ~1 mV; below this a floor is too close to 0V to separate from it. */
 #define MAP_OPEN_MIN_V 0.02f
 #define MAP_OPEN_MAX_V 0.25f
