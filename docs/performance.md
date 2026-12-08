@@ -586,6 +586,30 @@ free 27,331 B, lowest internal free 20,963 B, `httpd_stack_min` 3,108 B. Before 
 nothing that shows. Owed: the `app_main: running` line's largest DMA block, which only the serial
 log reports.
 
+### LVGL colour formats, 2026-12-08
+
+`CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM` puts LVGL's blend routines in IRAM, and LVGL compiles one
+for every colour format it supports, as destination and as source, whether or not anything draws
+in it. Here everything is drawn into RGB565 (the panel, the face canvas, screenshots), from RGB565,
+RGB565A8, ARGB8888 (the splash's bar and spark) and A8 sources, with ARGB8888 for LVGL's own
+rounded-clip layers. Turning off RGB888, XRGB8888, premultiplied ARGB8888, L8, AL88 and I1
+(`CONFIG_LV_DRAW_SW_SUPPORT_*` in `sdkconfig.defaults`) removed 52.9KB of routines outright and
+14.8KB from the RGB565 and ARGB8888 dispatchers, the other formats' cases inlined into them. The
+RGB565 blend routines themselves are unchanged in size and still in IRAM.
+
+| `idf.py size` (ESP-IDF 5.5.1, `24d798c` plus this change) | Before | After |
+|---|---|---|
+| DIRAM used (static internal RAM) | 222,931 B | **156,075 B** (−66,856 B) |
+| IRAM `.text` | 190,155 B | 123,299 B |
+| `.data` / `.bss` | 23,924 B / 7,824 B | unchanged |
+
+Every byte of that is internal heap at boot, about three times the ~20KB that was free at
+`running`, and the memory `esp_wifi_init()` ran short of when a gauge showed Network "off"
+([WiFi static RX buffers](#wifi-static-rx-buffers)). **Not yet measured on a board:** the
+`app_main: running` line's internal free and largest DMA block, `/api/status`'s lowest internal
+free, and the frame rate on the dial, the splash and an arc face (no RGB565 path changed, so it
+should be identical), and that the splash's bar and spark still draw.
+
 ### Not yet measured
 - An arc face in the car, against real sensor noise at a zone edge.
 - A pixel-shift step on its own, and the trend at its 30 s window (the measurement below used the

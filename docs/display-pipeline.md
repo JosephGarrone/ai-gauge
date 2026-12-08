@@ -131,7 +131,9 @@ Configured through `esp_lvgl_port`'s tear-avoidance handling.
 
 `CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=2` gives LVGL two software draw units so rendering
 parallelises across both Xtensa cores. `CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM` puts LVGL's
-hot blend paths in IRAM.
+hot blend paths in IRAM. Only the colour formats the firmware draws are compiled in (RGB565,
+RGB565A8, ARGB8888, A8): a blend routine for every other format sat in IRAM unused and cost 66.9KB
+of internal RAM (`sdkconfig.defaults`, [performance.md](performance.md) "LVGL colour formats").
 
 ## Rules for anyone adding UI
 
@@ -146,7 +148,11 @@ These exist to protect the budget. Breaking one is allowed only with a measureme
    defeats caching.
 4. **Keep animated objects small and separate.** Two small dirty boxes beat one large one.
 5. **Never render inside the flush callback**, and never block the LVGL task on I/O.
-6. **Measure anything on the gauge screen.** The settings screen has more latitude — it is
+6. **Draw only in RGB565, RGB565A8, ARGB8888 or A8.** Images, canvases, snapshots and layers in
+   any other format (RGB888, XRGB8888, L8, AL88, I1, premultiplied ARGB) are skipped with a log
+   warning, and so are gradient fills (`bg_grad`), which LVGL blends as RGB888. Enabling a format
+   costs 5–20KB of internal RAM; measure it like any other internal allocation.
+7. **Measure anything on the gauge screen.** The settings screen has more latitude — it is
    not in the driver's field of view while moving — but the dial screen does not.
 
 ## The known worst case: the swipe-up transition

@@ -107,6 +107,20 @@ CONFIG_LV_DRAW_SW_DRAW_UNIT_CNT=2
 CONFIG_LV_DRAW_THREAD_STACK_SIZE=4096
 # PERF: LVGL's hot blend paths in IRAM.
 CONFIG_LV_ATTRIBUTE_FAST_MEM_USE_IRAM=y
+# ...which puts a blend routine for every colour format LVGL supports in internal RAM, whether or
+# not anything draws in that format. Only the formats this firmware draws into or from
+# stay: RGB565 (the panel, the face canvas, screenshots, the splash scene), RGB565A8 (the trend
+# strip), ARGB8888 (the splash's bar and spark, and LVGL's own rounded-clip layers) and A8 (shape
+# sprites, glyphs). Dropping the rest freed 66.9KB of internal RAM (IRAM) with no change to any RGB565 path
+# (docs/performance.md, "LVGL colour formats"). Re-enable one before drawing in it: an image or
+# layer in a missing format is skipped with a log warning, not drawn. RGB888 also carries LVGL's
+# gradient fills (bg_grad), which nothing here uses.
+# CONFIG_LV_DRAW_SW_SUPPORT_RGB888 is not set
+# CONFIG_LV_DRAW_SW_SUPPORT_XRGB8888 is not set
+# CONFIG_LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED is not set
+# CONFIG_LV_DRAW_SW_SUPPORT_L8 is not set
+# CONFIG_LV_DRAW_SW_SUPPORT_AL88 is not set
+# CONFIG_LV_DRAW_SW_SUPPORT_I1 is not set
 # PERF: 15ms refresh period targets ~66fps, leaving margin above the 60fps requirement. This only
 # covers startup: the "Frame rate limit" setting replaces the period as soon as the UI is built
 # (apply_fps_cap() in app_ui.c).
