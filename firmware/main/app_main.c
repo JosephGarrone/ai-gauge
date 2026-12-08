@@ -1026,6 +1026,28 @@ static void on_network_reset(void)
     /* network_status_timer_cb shows the setup-network instructions within a second. */
 }
 
+/*
+ * Runs on the LVGL task, from System's confirmed "Restart" or "Factory reset". A factory reset
+ * erases the whole NVS partition: settings, calibration, face picks and WiFi credentials (ours and
+ * the WiFi driver's). Faces live on LittleFS and are kept.
+ */
+static void on_restart(bool factory_reset)
+{
+    if (factory_reset) {
+        ESP_LOGW(TAG, "factory reset: erasing NVS");
+        esp_err_t err = nvs_flash_erase(); /* de-initialises the partition first */
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "NVS erase failed: %s", esp_err_to_name(err));
+        }
+    } else {
+        /* Anything a page changed and has not yet written (no-ops when nothing is pending). */
+        app_settings_commit();
+        sensor_hub_save_cal();
+    }
+    ESP_LOGW(TAG, "restarting from the settings UI");
+    esp_restart();
+}
+
 /* Why the chip last reset. A brownout reports itself here, which makes power problems visible
  * instead of looking like a flaky USB connection. */
 static const char *reset_reason_str(esp_reset_reason_t r)
@@ -1251,6 +1273,7 @@ void app_main(void)
     app_ui_set_reading_selected_cb(on_reading_selected);
     app_ui_set_gauge_step_cb(on_gauge_step);
     app_ui_set_network_reset_cb(on_network_reset);
+    app_ui_set_restart_cb(on_restart);
     app_ui_set_firmware_tap_cb(on_firmware_tap);
 #if CONFIG_AI_GAUGE_REMOTE_CONTROL
     if (app_ui_remote_start() != ESP_OK) {

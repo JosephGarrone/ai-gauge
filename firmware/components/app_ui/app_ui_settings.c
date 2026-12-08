@@ -183,16 +183,14 @@ EXT_RAM_BSS_ATTR static struct {
     lv_obj_t *cal_value;
     lv_obj_t *cal_action; /* label of the button under - / +: "Units: bar" or "Zero boost now" */
     lv_obj_t *net_label;
-    lv_obj_t *net_reset_btn;
-    lv_obj_t *net_reset_label;
+    lv_obj_t *confirm_btn; /* the two-tap button waiting for its second tap; NULL when none */
     lv_obj_t *fw_label;
     lv_obj_t *perf_label;
     lv_obj_t *heap_label;
     lv_obj_t *gauge_info;
     lv_obj_t *dim_status;
 
-    lv_timer_t *net_reset_timer;
-    bool        net_reset_armed;
+    lv_timer_t *confirm_timer;
     bool        sensor_raw;
     size_t      cal_index;
     size_t      cal_unit; /* index into k_cal_units, for both ends of the pressure range */
@@ -219,6 +217,7 @@ EXT_RAM_BSS_ATTR static struct {
 
     app_ui_gauge_selected_cb_t on_gauge_selected;
     app_ui_network_reset_cb_t  on_network_reset;
+    app_ui_restart_cb_t        on_restart;
     app_ui_firmware_tap_cb_t   on_firmware_tap;
 } g;
 
@@ -399,9 +398,9 @@ static void close_page(void)
     if (g.page == NULL) {
         return;
     }
-    if (g.net_reset_timer != NULL) {
-        lv_timer_delete(g.net_reset_timer);
-        g.net_reset_timer = NULL;
+    if (g.confirm_timer != NULL) {
+        lv_timer_delete(g.confirm_timer);
+        g.confirm_timer = NULL;
     }
     /* Async: this usually runs inside the Back button's own click event. */
     lv_obj_delete_async(g.page);
@@ -413,15 +412,13 @@ static void close_page(void)
     g.cal_value       = NULL;
     g.cal_action      = NULL;
     g.net_label       = NULL;
-    g.net_reset_btn   = NULL;
-    g.net_reset_label = NULL;
+    g.confirm_btn     = NULL;
     g.fw_label        = NULL;
     g.perf_label      = NULL;
     g.heap_label      = NULL;
     g.gauge_info      = NULL;
     g.dim_status      = NULL;
     g.page_back       = NULL;
-    g.net_reset_armed = false;
     /* Anything a page changed and has not yet written (both are no-ops when nothing is pending). */
     app_settings_commit();
     sensor_hub_save_cal();
@@ -1274,44 +1271,74 @@ static void build_calibrate(lv_obj_t *p)
     cal_refresh();
 }
 
-/* ---- Network ---- */
+/*
+ * Two-tap buttons: the first tap only turns the button red and asks for a second within
+ * CONFIRM_MS, because a stray touch in a moving vehicle must not drop the network or restart the
+ * gauge. At most one is armed at a time; arming another, or closing the page, disarms it.
+ */
+typedef struct {
+    const char *idle;
+    const char *armed;
+    void (*fire)(lv_obj_t *label);
+} confirm_t;
 
-static void set_net_reset_armed(bool armed)
+static void confirm_disarm(void)
 {
-    g.net_reset_armed = armed;
-    if (g.net_reset_btn == NULL) {
-        return;
+    if (g.confirm_timer != NULL) {
+        lv_timer_delete(g.confirm_timer);
+        g.confirm_timer = NULL;
     }
-    lv_label_set_text(g.net_reset_label, armed ? "Tap again to reset" : "Reset network");
-    lv_obj_set_style_bg_color(g.net_reset_btn, lv_color_hex(armed ? COLOR_DANGER : COLOR_SURFACE), 0);
+    if (g.confirm_btn != NULL) {
+        const confirm_t *c = lv_obj_get_user_data(g.confirm_btn);
+        lv_label_set_text_static(lv_obj_get_child(g.confirm_btn, 0), c->idle);
+        lv_obj_set_style_bg_color(g.confirm_btn, lv_color_hex(COLOR_SURFACE), 0);
+        g.confirm_btn = NULL;
+    }
 }
 
-static void net_reset_disarm_cb(lv_timer_t *t)
+static void confirm_timeout_cb(lv_timer_t *t)
 {
     (void)t;
-    g.net_reset_timer = NULL; /* one-shot: LVGL deletes it after this returns */
-    set_net_reset_armed(false);
+    g.confirm_timer = NULL; /* one-shot: LVGL deletes it after this returns */
+    confirm_disarm();
 }
 
-/* Two taps: dropping the connection from a stray touch in a moving vehicle would be a nuisance. */
-static void net_reset_clicked_cb(lv_event_t *e)
+static void confirm_clicked_cb(lv_event_t *e)
 {
-    (void)e;
-    if (!g.net_reset_armed) {
-        set_net_reset_armed(true);
-        g.net_reset_timer = lv_timer_create(net_reset_disarm_cb, CONFIRM_MS, NULL);
-        lv_timer_set_repeat_count(g.net_reset_timer, 1);
+    lv_obj_t        *btn = lv_event_get_current_target(e);
+    const confirm_t *c   = lv_obj_get_user_data(btn);
+    if (g.confirm_btn != btn) {
+        confirm_disarm();
+        g.confirm_btn = btn;
+        lv_label_set_text_static(lv_obj_get_child(btn, 0), c->armed);
+        lv_obj_set_style_bg_color(btn, lv_color_hex(COLOR_DANGER), 0);
+        g.confirm_timer = lv_timer_create(confirm_timeout_cb, CONFIRM_MS, NULL);
+        lv_timer_set_repeat_count(g.confirm_timer, 1);
         return;
     }
-    if (g.net_reset_timer != NULL) {
-        lv_timer_delete(g.net_reset_timer);
-        g.net_reset_timer = NULL;
-    }
-    set_net_reset_armed(false);
+    confirm_disarm();
+    c->fire(lv_obj_get_child(btn, 0));
+}
+
+static lv_obj_t *confirm_button(lv_obj_t *parent, const confirm_t *c)
+{
+    lv_obj_t *b;
+    text_button(parent, LV_PCT(100), CONTROL_H, c->idle, confirm_clicked_cb, &b);
+    lv_obj_set_user_data(b, (void *)c);
+    return b;
+}
+
+/* ---- Network ---- */
+
+static void net_reset_fire(lv_obj_t *label)
+{
+    (void)label;
     if (g.on_network_reset != NULL) {
         g.on_network_reset();
     }
 }
+
+static const confirm_t k_net_reset = {"Reset network", "Tap again to reset", net_reset_fire};
 
 static void build_network(lv_obj_t *p)
 {
@@ -1323,9 +1350,8 @@ static void build_network(lv_obj_t *p)
                                 "Faces and settings: open the address above in a browser.");
     lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
 
-    g.net_reset_label = text_button(p, LV_PCT(100), CONTROL_H, "Reset network",
-                                    net_reset_clicked_cb, &g.net_reset_btn);
-    lv_obj_set_style_margin_top(g.net_reset_btn, 2, 0); /* clear of the Back pill with the OBD Display line */
+    lv_obj_t *reset = confirm_button(p, &k_net_reset);
+    lv_obj_set_style_margin_top(reset, 2, 0); /* clear of the Back pill with the OBD Display line */
 }
 
 /* ---- System ---- */
@@ -1337,6 +1363,31 @@ static void firmware_clicked_cb(lv_event_t *e)
         g.on_firmware_tap();
     }
 }
+
+static void restart_timer_cb(lv_timer_t *t)
+{
+    bool factory = (bool)(intptr_t)lv_timer_get_user_data(t);
+    if (g.on_restart != NULL) {
+        g.on_restart(factory); /* does not return */
+    }
+}
+
+/* Says so on the button first, then restarts once LVGL has drawn it. */
+static void restart_soon(lv_obj_t *label, bool factory)
+{
+    if (g.on_restart == NULL) {
+        return;
+    }
+    lv_label_set_text_static(label, "Restarting...");
+    lv_timer_t *t = lv_timer_create(restart_timer_cb, 300, (void *)(intptr_t)factory);
+    lv_timer_set_repeat_count(t, 1);
+}
+
+static void restart_fire(lv_obj_t *label) { restart_soon(label, false); }
+static void factory_fire(lv_obj_t *label) { restart_soon(label, true); }
+
+static const confirm_t k_restart = {"Restart", "Tap again to restart", restart_fire};
+static const confirm_t k_factory = {"Factory reset", "Tap again to erase", factory_fire};
 
 static void system_tick(lv_obj_t *p)
 {
@@ -1385,6 +1436,14 @@ static void build_system(lv_obj_t *p)
     caption(p, "Free memory");
     g.heap_label = wrap_label(p, &st.body, "-");
     lv_obj_set_style_text_font(g.heap_label, FONT_CAPTION, 0);
+
+    /* Last, below the scroll fold: both take two taps, and the reset says what it erases. */
+    caption(p, "Restart");
+    confirm_button(p, &k_restart);
+    confirm_button(p, &k_factory);
+    lv_obj_t *note = wrap_label(p, &st.caption,
+                                "Factory reset erases settings, calibration and WiFi. Faces are kept.");
+    lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
 }
 
 /* ------------------------------------------------------------------ home ----------- */
@@ -1662,6 +1721,7 @@ void settings_set_readings(const char (*channels)[GAUGE_CONFIG_MAX_ID_LEN], int 
     g.reading_count  = count;
 }
 void settings_set_network_reset_cb(app_ui_network_reset_cb_t cb)   { g.on_network_reset = cb; }
+void settings_set_restart_cb(app_ui_restart_cb_t cb)               { g.on_restart = cb; }
 void settings_set_firmware_tap_cb(app_ui_firmware_tap_cb_t cb)     { g.on_firmware_tap = cb; }
 
 /* Only redraws on a change: these are pushed every second whether or not anything moved. */

@@ -906,6 +906,11 @@ void app_ui_set_network_reset_cb(app_ui_network_reset_cb_t cb)
     settings_set_network_reset_cb(cb);
 }
 
+void app_ui_set_restart_cb(app_ui_restart_cb_t cb)
+{
+    settings_set_restart_cb(cb);
+}
+
 void app_ui_set_firmware_tap_cb(app_ui_firmware_tap_cb_t cb)
 {
     settings_set_firmware_tap_cb(cb);

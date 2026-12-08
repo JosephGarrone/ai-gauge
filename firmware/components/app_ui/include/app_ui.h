@@ -122,6 +122,17 @@ typedef void (*app_ui_network_reset_cb_t)(void);
 void app_ui_set_network_reset_cb(app_ui_network_reset_cb_t cb);
 
 /**
+ * @brief Called when the user confirms "Restart" or "Factory reset" on the System page.
+ *
+ * Runs on the LVGL task, after the button has asked for a second tap and shown "Restarting...".
+ * The handler is not expected to return: it restarts the chip, after erasing the stored settings
+ * when @p factory_reset is true.
+ */
+typedef void (*app_ui_restart_cb_t)(bool factory_reset);
+
+void app_ui_set_restart_cb(app_ui_restart_cb_t cb);
+
+/**
  * @brief Register a callback for alert transitions on the displayed gauge.
  *
  * Re-applied automatically whenever the gauge is rebuilt (for example on a config change), so

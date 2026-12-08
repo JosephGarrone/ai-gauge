@@ -48,7 +48,7 @@ with `tools/remote/gauge_remote.py`, masked to the round panel.
 |---|---|
 | ![faces](images/settings/faces.png) **Faces**: *Gauge shows* picks the reading (Boost, EGT, or any other channel a stored face reads), and each reading comes back with the face last shown for it (NVS `face_boost`, `face_egt`; other channels take their first face). Swipe the dial left or right for that reading's other faces (2026-11-28; it was one button per face); below it *Boost decimals*, *EGT rounded to*, *Peak figure* and *Trend history*, which apply to every face ([ADR 0014](adr/0014-glanceable-burn-in-aware-dial.md)) | ![sensors](images/settings/sensors.png) **Sensors**: live readings in native units. Tap the readout for the raw view |
 | ![sensors raw](images/settings/sensors-raw.png) **Sensors, raw**: ADC codes, pin volts, reads per second, bus scan ([sensor-frontend.md](sensor-frontend.md)) | ![calibrate](images/settings/calibrate.png) **Calibrate**: ‹ › picks the parameter, − and + either side of the value (a tap saved at once, hold to repeat and saved on release), and *Zero boost now*, which reads *Units: bar / psi / kPa* on the pressure range |
-| ![network](images/settings/network.png) **Network**: connection details on separate lines (state, SSID, IP, hostname, then the OBD Display link: "OBD Display 10.42.0.1", the beacon's source, or "OBD Display not heard"), and *Reset network*, which takes two taps within 4 s | ![system](images/settings/system.png) **System**: firmware card (tap to check for updates, twice to install), FPS counter, frame rate, memory |
+| ![network](images/settings/network.png) **Network**: connection details on separate lines (state, SSID, IP, hostname, then the OBD Display link: "OBD Display 10.42.0.1", the beacon's source, or "OBD Display not heard"), and *Reset network*, which takes two taps within 4 s | ![system](images/settings/system.png) **System**: firmware card (tap to check for updates, twice to install), FPS counter, frame rate, memory, and at the foot *Restart* and *Factory reset*, each two taps within 4 s. Factory reset erases the NVS partition (settings, calibration, face picks, WiFi) and restarts; faces on LittleFS are kept |
 
 **Display** has rotation, the frame-rate limit, *Pixel shift, every* (Off / 1m / 3m / 10m), *Dark
 when engine off*, *Dim with OBD Display* (Off / Display / Car, default Car;
@@ -111,6 +111,7 @@ the glass, or during a GitHub install.
   the Back pill, and scroll-on-focus scrolled a page, and cut off its title, whenever a button in
   that band was tapped.
 - Several choices cost one widget as a buttonmatrix (`segmented()`). Prefer it to separate buttons.
+- Anything disruptive (dropping WiFi, restarting, erasing) is a `confirm_button()`: the first tap turns it red with "Tap again to ...", and only a second tap within `CONFIRM_MS` (4 s) acts. One is armed at a time.
 
 ## Measured
 
