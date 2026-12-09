@@ -181,13 +181,15 @@ static void value_timer_cb(lv_timer_t *t)
 /*
  * Engine running or not, from the ignition feed (AIN2). A charging alternator holds the feed above
  * ~13.5V; a stopped engine leaves the battery at 12.4-12.8V. Off needs ENGINE_OFF_HOLD_MS below the
- * low threshold, so cranking and a dip at idle do not blank the dial; running is immediate.
+ * low threshold (12.5V, chosen by the owner), so cranking and a dip at idle do not blank the dial;
+ * running is immediate. A healthy battery can rest just above 12.5V, so the screen may stay on
+ * until it settles below that.
  *
  * No reading at all (no board, a fault, a gauge on telemetry only) counts as running: the dial
  * must never go dark because a sensor is missing.
  */
 #define ENGINE_ON_V        13.2f
-#define ENGINE_OFF_V       12.9f
+#define ENGINE_OFF_V       12.5f
 #define ENGINE_OFF_HOLD_MS 15000
 #define ENGINE_TICK_MS     1000
 
