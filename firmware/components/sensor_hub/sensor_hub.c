@@ -212,6 +212,8 @@ static struct {
     sensor_hub_cal_t cal;        /* guarded by cal_lock */
     float            zero_active; /* guarded by cal_lock */
     bool             auto_zeroed; /* guarded by cal_lock */
+    float            baro_kpa;    /* guarded by cal_lock: the display's barometric pressure */
+    int64_t          baro_at_us;  /* guarded by cal_lock: when it arrived, 0 never */
     bool             rezero;      /* guarded by cal_lock: the transfer function changed, auto-zero again */
     bool             refilter;    /* guarded by cal_lock: restart the MAP filters, keep the zero */
     bool             cal_dirty;   /* UI task, and the HTTP task for a MAP trim */
@@ -519,8 +521,12 @@ static bool zero_plausible(const sensor_hub_cal_t *cal, float kpa)
     return kpa >= ATMOSPHERE_MIN_KPA && kpa <= ATMOSPHERE_MAX_KPA;
 }
 
+/*
+ * @p zero is the reference boost is taken against; @p baro_ref says it is the display's barometric
+ * pressure rather than the zero, so an auto-zero still records the zero but does not replace it.
+ */
 static void sample_map(task_state_t *t, sensor_hub_snapshot_t *snap, const sensor_hub_cal_t *cal,
-                       float zero, int64_t now)
+                       float zero, bool baro_ref, int64_t now)
 {
     int16_t   counts;
     esp_err_t err = ads_convert(0, ADS_PGA_4V096, ADS_DR_475, 475.0f, &counts);
@@ -597,7 +603,9 @@ static void sample_map(task_state_t *t, sensor_hub_snapshot_t *snap, const senso
                 s.zero_active = t->map_slow_kpa;
                 s.auto_zeroed = true;
                 taskEXIT_CRITICAL(&s.cal_lock);
-                zero = t->map_slow_kpa;
+                if (!baro_ref) {
+                    zero = t->map_slow_kpa;
+                }
                 ESP_LOGI(TAG, "auto-zero: at rest %.1f kPa", (double)zero);
             } else {
                 ESP_LOGW(TAG, "auto-zero skipped: MAP %.1f kPa is not at rest; keeping %.1f kPa",
@@ -766,6 +774,15 @@ static void sensor_task(void *arg)
         taskENTER_CRITICAL(&s.cal_lock);
         cal      = s.cal;
         zero     = s.zero_active;
+        /*
+         * The display's barometric pressure, while it keeps coming, is the reference for an absolute
+         * sensor. A gauge sensor is already relative to atmosphere and keeps its own zero.
+         */
+        bool baro_ref = !cal.map_gauge && s.baro_at_us != 0 &&
+                        now - s.baro_at_us < (int64_t)SENSOR_HUB_BARO_FRESH_MS * 1000;
+        if (baro_ref) {
+            zero = s.baro_kpa;
+        }
         rezero   = s.rezero;
         s.rezero = false;
         bool refilter = s.refilter;
@@ -781,7 +798,7 @@ static void sensor_task(void *arg)
         }
 
         if (t.ads_ok) {
-            sample_map(&t, &snap, &cal, zero, now);
+            sample_map(&t, &snap, &cal, zero, baro_ref, now);
 
             switch (tick % SLOT_COUNT) {
             case SLOT_EGT:      sample_egt(&t, &snap, &cal, now); break;
@@ -804,8 +821,9 @@ static void sensor_task(void *arg)
                         : atomic_load(&s.seen)   ? SENSOR_HUB_LOST
                                                  : SENSOR_HUB_SEARCHING;
         taskENTER_CRITICAL(&s.cal_lock);
-        snap.zero_kpa    = s.zero_active;
+        snap.zero_kpa    = baro_ref ? zero : s.zero_active;
         snap.auto_zeroed = s.auto_zeroed;
+        snap.baro_ref    = baro_ref;
         taskEXIT_CRITICAL(&s.cal_lock);
 
         publish(&snap);
@@ -1122,6 +1140,18 @@ esp_err_t sensor_hub_zero_boost(char *msg, size_t msg_len)
     snprintf(msg, msg_len, "Zeroed at %.1f kPa%s", (double)kpa,
              err == ESP_OK ? "" : " (not saved)");
     return ESP_OK;
+}
+
+void sensor_hub_set_baro(float kpa)
+{
+    if (!(kpa >= ATMOSPHERE_MIN_KPA && kpa <= ATMOSPHERE_MAX_KPA)) { /* also catches NaN */
+        return;
+    }
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&s.cal_lock);
+    s.baro_kpa   = kpa;
+    s.baro_at_us = now;
+    taskEXIT_CRITICAL(&s.cal_lock);
 }
 
 void sensor_hub_request_scan(void)

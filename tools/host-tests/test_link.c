@@ -79,6 +79,18 @@ static void test_beacons(void)
     b = parse("{\"t\":\"obd\",\"dimmer\":null,\"lights\":null}");
     CHECK(!b.has_dimmer && b.lights == -1);
 
+    /* Barometric pressure: the display's reference for boost, kPa absolute. */
+    b = parse("{\"t\":\"obd\",\"ver\":1,\"seq\":9,\"bright\":62,\"dimmer\":41.5,\"lights\":true,\"baro\":101.8}");
+    CHECK(b.has_baro && fabsf(b.baro - 101.8f) < 1e-4f && b.has_dimmer && b.lights == 1);
+    b = parse("{\"t\":\"obd\",\"baro\":60.0}");
+    CHECK(b.has_baro && b.baro == 60.0f);
+    CHECK(!parse("{\"t\":\"obd\",\"bright\":62}").has_baro);
+    CHECK(!parse("{\"t\":\"obd\",\"baro\":59.9}").has_baro);
+    CHECK(!parse("{\"t\":\"obd\",\"baro\":110.1}").has_baro);
+    CHECK(!parse("{\"t\":\"obd\",\"baro\":nan}").has_baro);
+    CHECK(!parse("{\"t\":\"obd\",\"baro\":\"101.8\"}").has_baro);
+    CHECK(!parse("{\"t\":\"obd\",\"baro\":null}").has_baro);
+
     /* Not beacons. */
     CHECK(!net_svc_frame_is_beacon("{\"ch\":\"boost\",\"v\":1.0}"));
     CHECK(!net_svc_frame_is_beacon("{\"t\":\"gauge\",\"ver\":1}"));

@@ -16,12 +16,18 @@
 extern "C" {
 #endif
 
+/** The beacon's `baro` range the gauge takes, kPa absolute: sensor_hub's atmospheric range. */
+#define NET_SVC_BARO_MIN_KPA 60.0
+#define NET_SVC_BARO_MAX_KPA 110.0
+
 /** What one beacon carried. A field the beacon left out reads as unknown. */
 typedef struct {
     int     bright; /**< The display panel's brightness, 0-100, or -1. */
     bool    has_dimmer;
     float   dimmer; /**< The car's dash dimmer, 0-100 %, when has_dimmer. */
     int8_t  lights; /**< Headlamps: 1 on, 0 off, -1 unknown. */
+    bool    has_baro;
+    float   baro;   /**< Barometric pressure boost is worked out against, kPa absolute, when has_baro. */
     uint8_t src[4]; /**< The sender's IPv4 address, filled in by the receiver, not the parser. */
 } net_svc_link_beacon_t;
 

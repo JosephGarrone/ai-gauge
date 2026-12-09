@@ -895,9 +895,10 @@ static esp_err_t sensors_get(httpd_req_t *req)
     }
     if (n > 0 && (size_t)n < body_len) {
         n += snprintf(body + n, body_len - (size_t)n,
-                      "},\"map_v\":%.3f,\"zero_kpa\":%.1f,\"boost_fault\":\"%s\","
+                      "},\"map_v\":%.3f,\"zero_kpa\":%.1f,\"zero_src\":\"%s\",\"boost_fault\":\"%s\","
                       "\"egt_fault\":\"%s\",\"i2c_scan\":[",
                       (double)snap->map_sensor_v, (double)snap->zero_kpa,
+                      snap->baro_ref ? "display" : snap->auto_zeroed ? "auto" : "stored",
                       snap->boost_fault ? snap->boost_fault : "",
                       snap->egt_fault ? snap->egt_fault : "");
     }

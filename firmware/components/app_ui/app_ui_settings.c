@@ -1026,7 +1026,7 @@ static void format_sensor_summary(char *buf, size_t len, const sensor_hub_snapsh
         n = append(buf, len, n, "\nIgnition %.1f V", (double)ch[SENSOR_HUB_CH_IGNITION].value);
     }
     n = append(buf, len, n, "\nZero %.1f kPa%s", (double)snap->zero_kpa,
-               snap->auto_zeroed ? " (auto)" : "");
+               snap->baro_ref ? " (display)" : snap->auto_zeroed ? " (auto)" : "");
     if (snap->ads1115_ok && !snap->alert_ok) {
         n = append(buf, len, n, "\nALERT line silent");
     }

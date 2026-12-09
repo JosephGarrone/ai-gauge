@@ -64,7 +64,7 @@ Served on port 80, at most four concurrent connections.
 | `OPTIONS` | `/api/config/<id>` | CORS preflight, answered for loopback origins only (below) |
 | `POST` | `/api/wifi` | Form-encoded `ssid` and `password`; used by the setup page |
 | `POST` | `/api/ota` | Raw application image as the body, `application/octet-stream` with a `Content-Length`; see [OTA](#ota) |
-| `GET` | `/api/sensors` | Sensor board state: per-input raw ADC code, pin voltage, reads/s and count; channel values; MAP volts at the connector (`map_v`) and the zero in use (`zero_kpa`); faults; last I2C bus scan |
+| `GET` | `/api/sensors` | Sensor board state: per-input raw ADC code, pin voltage, reads/s and count; channel values; MAP volts at the connector (`map_v`), the reference boost is taken against (`zero_kpa`) and where it came from (`zero_src`: `display` for the beacon's `baro`, `auto`, `stored`); faults; last I2C bus scan |
 | `POST` | `/api/sensors/map-trim` | Form-encoded `scale` and `offset` (kPa): MAP reads `scale × MAP + offset` from now on, saved; only the MAP line and zero change. See [Trimming MAP](#the-obd-display-link) |
 | `GET` | `/api/update` | `{"state","running","latest","target","progress","message","repo"}`, see [Updates from GitHub](#updates-from-github); also follows a push to `/api/ota` |
 | `POST` | `/api/update/check` | Look for a newer release now (`202`; `409` with no connection or while busy) |
@@ -161,7 +161,8 @@ otherwise invalid.
 ## The OBD Display link
 
 Decided in [ADR 0015](adr/0015-obd-display-link.md), brightness from the car's dimmer in
-[ADR 0018](adr/0018-brightness-from-car-dimmer.md). Code: `net_svc_telemetry.c` (the protocol),
+[ADR 0018](adr/0018-brightness-from-car-dimmer.md), boost against the display's barometric pressure
+in [ADR 0020](adr/0020-boost-against-display-baro.md). Code: `net_svc_telemetry.c` (the protocol),
 `net_svc_frames.c` (parsing the frames; host-tested in `tools/host-tests/test_link.c`), `app_main.c`
 (`on_link_beacon`, `link_report`, `link_timer_cb`), `app_settings_dim.c` (the brightness rule),
 `app_ui.c` (applying it). The other
@@ -176,7 +177,7 @@ with nothing configured on either side:
   sent to each gauge it already knows, to the gauge's telemetry port (UDP 5005):
 
   ```json
-  {"t":"obd","ver":1,"seq":7,"bright":62,"dimmer":41.5,"lights":true}
+  {"t":"obd","ver":1,"seq":7,"bright":62,"dimmer":41.5,"lights":true,"baro":101.8}
   ```
 
   - `bright` is the display's own panel brightness, 0-100, and is left out when the display does
@@ -186,11 +187,18 @@ with nothing configured on either side:
     display has had no reading for 10 s. At the wheel's brightest position it settles at 75.5 %
     and never reads above it; the BCM reports 0.0 for a moment at key-on before the real value.
   - `lights` is whether the headlamps are on (`true`/`false`), left out when unknown or stale.
+  - `baro` is the barometric pressure the display works boost out against, kPa absolute, one
+    decimal: its `engine.barometric_pressure` (the PCM's broadcast on CAN `0x189`, or the fixed
+    value set under the display's Settings → Vehicle → Barometric pressure), averaged over the last
+    10 s. Left out when the display has had no reading for 10 s. A gauge takes 60-110 kPa and
+    treats anything else as left out. While one has arrived in the last 5 s, an absolute MAP
+    sensor's `boost` is `map` − `baro`; otherwise it is `map` − the gauge's zero (auto-zero or
+    stored), as without a display. A gauge-reference sensor ignores it.
 
-  `dimmer` and `lights` were added to version 1 (2026-12-04): they are optional, so a gauge that
+  `dimmer` and `lights` were added to version 1 (2026-12-04), `baro` on 2026-12-09: they are optional, so a gauge that
   ignores them and a display that does not send them both still work. A receiver ignores keys it
   does not know, and treats a value it cannot read (out of range, wrong type) as left out. A change
-  is sent at once (at most five beacons a second).
+  is sent at once (at most five beacons a second); for `baro` a change is 0.2 kPa or more.
 - **The gauge's report**, to the beacon's source address and port (the display's UDP 5006), every
   100 ms while a beacon has arrived in the last 5 s:
 

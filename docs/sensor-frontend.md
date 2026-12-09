@@ -124,6 +124,12 @@ pressure in the system, subtracts atmospheric pressure. The firmware does the sa
 `P_zero` at key-on with the engine off. That also corrects for altitude and weather, which a fixed
 14.7 PSI offset would not.
 
+**While the OBD Display is beaconing, its barometric pressure replaces the zero**
+([ADR 0020](adr/0020-boost-against-display-baro.md)): the beacon's `baro` is the PCM's own
+barometric reading (or the display's fixed value), and boost is MAP − `baro`, the reference the
+display's boost uses. Five seconds after the last beacon with `baro`, the zero takes over again.
+The auto-zero still runs at key-on either way, so that fallback is always current.
+
 Expected signal at rest, engine off: `5.0 × (1/8)`, about **0.63V** for 0–8 bar, or 0.71V if
 the sensor is in fact 0–7 bar.
 
@@ -255,7 +261,7 @@ edges are missed, the driver polls the OS bit instead.
 
 | Channel | Unit | |
 |---|---|---|
-| `boost` | kPa | MAP − zero reference |
+| `boost` | kPa | MAP − the display's `baro` while beacons carry it, else MAP − zero |
 | `map` | kPa abs | |
 | `egt` | °C | |
 | `ignition` | V | AIN2 × 6 |

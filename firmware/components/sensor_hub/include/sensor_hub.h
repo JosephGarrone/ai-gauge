@@ -132,8 +132,9 @@ typedef struct {
     float    map_sensor_v; /**< MAP output at the connector, volts (after undoing the divider). */
     float    tc_uv;        /**< Voltage across the thermocouple, microvolts. */
     float    map_slow_kpa; /**< Sensor pressure in its own reference, heavily filtered: what a zero captures. */
-    float    zero_kpa;     /**< Zero reference in use. */
-    bool     auto_zeroed;  /**< zero_kpa came from an auto-zero since startup. */
+    float    zero_kpa;     /**< Zero reference in use: the display's baro while baro_ref, else the zero. */
+    bool     auto_zeroed;  /**< The zero came from an auto-zero since startup. */
+    bool     baro_ref;     /**< zero_kpa is the OBD Display's barometric pressure (sensor_hub_set_baro()). */
     const char *boost_fault; /**< Why boost is invalid, or NULL. Static string. */
     const char *egt_fault;   /**< Why EGT is invalid, or NULL. Static string. */
     uint32_t i2c_errors;   /**< Failed transactions since startup. */
@@ -196,6 +197,20 @@ void sensor_hub_set_cal(const sensor_hub_cal_t *cal);
  * allowed from the sensor task's PSRAM stack.
  */
 esp_err_t sensor_hub_save_cal(void);
+
+/**
+ * @brief The OBD Display's barometric pressure, kPa absolute, as its beacon carried it.
+ *
+ * While one has arrived in the last SENSOR_HUB_BARO_FRESH_MS, an absolute sensor's boost is MAP
+ * minus this instead of minus the zero, so the gauge reads boost against the same atmosphere as the
+ * display (docs/networking.md, "The OBD Display link"). Once they stop, the zero (auto-zero or
+ * stored) takes over again. A gauge-reference sensor ignores it. Out-of-range values are dropped.
+ * Safe from any task.
+ */
+void sensor_hub_set_baro(float kpa);
+
+/** How long a barometric pressure from the display stays in use without a new one. */
+#define SENSOR_HUB_BARO_FRESH_MS 5000
 
 /**
  * @brief Take the current MAP reading as atmospheric: boost reads zero from here on.

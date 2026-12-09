@@ -660,6 +660,10 @@ static void on_link_beacon(const net_svc_link_beacon_t *beacon)
     s_link.beacon    = *beacon;
     s_link.beacon_at = esp_timer_get_time();
     taskEXIT_CRITICAL(&s_link.lock);
+    /* Boost's reference while beacons carry it; the zero again once they stop (sensor_hub.h). */
+    if (beacon->has_baro) {
+        sensor_hub_set_baro(beacon->baro);
+    }
 }
 
 /* The last beacon, if one arrived in the last LINK_FRESH_US. Any task. */

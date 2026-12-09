@@ -65,6 +65,8 @@ void net_svc_frame_parse_beacon(const char *json, net_svc_link_beacon_t *out)
     out->has_dimmer = false;
     out->dimmer     = 0.0f;
     out->lights     = -1;
+    out->has_baro   = false;
+    out->baro       = 0.0f;
 
     const char *v = json_value(json, "bright");
     if (v != NULL) {
@@ -83,6 +85,17 @@ void net_svc_frame_parse_beacon(const char *json, net_svc_link_beacon_t *out)
         if (end != v && isfinite(d) && d >= 0.0 && d <= 100.0) {
             out->has_dimmer = true;
             out->dimmer     = (float)d;
+        }
+    }
+
+    v = json_value(json, "baro");
+    if (v != NULL) {
+        char  *end = NULL;
+        double d   = strtod(v, &end);
+        /* Anything outside what the gauge accepts as atmospheric is not a barometer reading. */
+        if (end != v && isfinite(d) && d >= NET_SVC_BARO_MIN_KPA && d <= NET_SVC_BARO_MAX_KPA) {
+            out->has_baro = true;
+            out->baro     = (float)d;
         }
     }
 
