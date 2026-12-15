@@ -743,12 +743,13 @@ static void link_timer_cb(lv_timer_t *t)
     taskEXIT_CRITICAL(&s_link.lock);
 
     net_svc_link_beacon_t    b;
-    app_settings_dim_input_t in = {.linked = link_latest(&b), .bright = -1, .lights = -1};
+    app_settings_dim_input_t in = {.linked = link_latest(&b), .bright = -1, .lights = -1, .night = -1};
     if (in.linked) {
         in.bright     = b.bright;
         in.has_dimmer = b.has_dimmer;
         in.dimmer     = b.dimmer;
         in.lights     = b.lights;
+        in.night      = b.night;
     }
     app_ui_set_link(&in);
     net_svc_set_panel_level(app_ui_panel_level());

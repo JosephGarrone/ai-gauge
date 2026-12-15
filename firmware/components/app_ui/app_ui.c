@@ -108,7 +108,7 @@ static struct {
 
     const board_profile_t *board;
     char unit[GAUGE_CONFIG_MAX_UNIT_LEN]; /**< The unit of the face on screen. */
-} s = {.link = {.bright = -1, .lights = -1}, .preview_level = -1};
+} s = {.link = {.bright = -1, .lights = -1, .night = -1}, .preview_level = -1};
 
 /* The level last written to the panel, for GET /api/status (app_ui_panel_level()). */
 static volatile int s_panel_level = -1;
@@ -496,14 +496,14 @@ const app_settings_dim_input_t *app_ui_priv_link(void)
 
 void app_ui_set_link(const app_settings_dim_input_t *in)
 {
-    app_settings_dim_input_t next = {.linked = false, .bright = -1, .lights = -1};
+    app_settings_dim_input_t next = {.linked = false, .bright = -1, .lights = -1, .night = -1};
     if (in != NULL && in->linked) {
         next = *in;
     }
     /* Field by field: the struct has padding, so memcmp() could see a change that is not one. */
     if (next.linked == s.link.linked && next.bright == s.link.bright &&
         next.has_dimmer == s.link.has_dimmer && next.dimmer == s.link.dimmer &&
-        next.lights == s.link.lights) {
+        next.lights == s.link.lights && next.night == s.link.night) {
         return;
     }
     uint8_t before = app_ui_panel_brightness();

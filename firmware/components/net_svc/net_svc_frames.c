@@ -65,6 +65,7 @@ void net_svc_frame_parse_beacon(const char *json, net_svc_link_beacon_t *out)
     out->has_dimmer = false;
     out->dimmer     = 0.0f;
     out->lights     = -1;
+    out->night      = -1;
     out->has_baro   = false;
     out->baro       = 0.0f;
 
@@ -105,6 +106,15 @@ void net_svc_frame_parse_beacon(const char *json, net_svc_link_beacon_t *out)
             out->lights = 1;
         } else if (json_word_is(v, "false")) {
             out->lights = 0;
+        }
+    }
+
+    v = json_value(json, "night");
+    if (v != NULL) {
+        if (json_word_is(v, "true")) {
+            out->night = 1;
+        } else if (json_word_is(v, "false")) {
+            out->night = 0;
         }
     }
 }

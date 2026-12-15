@@ -45,7 +45,9 @@ uint8_t app_settings_dim_level(app_settings_dim_source_t source, uint8_t own,
     if (in != NULL && in->linked) {
         bool by_display = false;
         if (source == APP_SETTINGS_DIM_CAR) {
-            if (in->lights == 0) {
+            /* The dash's own day/night state when the display has it, else the headlamps. */
+            int8_t night = in->night >= 0 ? in->night : in->lights;
+            if (night == 0) {
                 /* Daylight: the dimmer wheel sits wherever it was left for the night. */
                 v = own;
             } else if (in->has_dimmer) {

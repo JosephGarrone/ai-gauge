@@ -224,7 +224,7 @@ with nothing configured on either side:
   sent to each gauge it already knows, to the gauge's telemetry port (UDP 5005):
 
   ```json
-  {"t":"obd","ver":1,"seq":7,"bright":62,"dimmer":41.5,"lights":true,"baro":101.8}
+  {"t":"obd","ver":1,"seq":7,"bright":62,"dimmer":41.5,"lights":true,"night":false,"baro":101.8}
   ```
 
   - `bright` is the display's own panel brightness, 0-100, and is left out when the display does
@@ -234,6 +234,12 @@ with nothing configured on either side:
     display has had no reading for 10 s. At the wheel's brightest position it settles at 75.5 %
     and never reads above it; the BCM reports 0.0 for a moment at key-on before the real value.
   - `lights` is whether the headlamps are on (`true`/`false`), left out when unknown or stale.
+  - `night` is whether the dash itself is in its night (dimmed) illumination (`true`/`false`),
+    left out when unknown or stale: the BCM's own day/night decision, MS-CAN `0x340`
+    Illumination_Level_A (1024 is day, any other value a night level), which is what the cluster
+    follows. The BCM goes to night only with the exterior lamps on (the park lamps are enough) and
+    the light sensor reading dark, so with the auto-headlamps on in daylight `lights` is true and
+    `night` false. [ADR 0022](adr/0022-brightness-follows-dash-day-night.md).
   - `baro` is the barometric pressure the display works boost out against, kPa absolute, one
     decimal: its `engine.barometric_pressure` (the PCM's broadcast on CAN `0x189`, or the fixed
     value set under the display's Settings → Vehicle → Barometric pressure), averaged over the last
@@ -242,7 +248,8 @@ with nothing configured on either side:
     sensor's `boost` is `map` − `baro`; otherwise it is `map` − the gauge's zero (auto-zero or
     stored), as without a display. A gauge-reference sensor ignores it.
 
-  `dimmer` and `lights` were added to version 1 (2026-12-04), `baro` on 2026-12-09: they are optional, so a gauge that
+  `dimmer` and `lights` were added to version 1 (2026-12-04), `baro` on 2026-12-09, `night` on
+  2026-12-15: they are optional, so a gauge that
   ignores them and a display that does not send them both still work. A receiver ignores keys it
   does not know, and treats a value it cannot read (out of range, wrong type) as left out. A change
   is sent at once (at most five beacons a second); for `baro` a change is 0.2 kPa or more.
@@ -281,9 +288,10 @@ with nothing configured on either side:
 - **Brightness** follows Settings → Display → *Dim with OBD Display* while beacons arrive
   (`app_settings_dim_level()`), never below `APP_SETTINGS_BRIGHTNESS_MIN`:
   - **Car** (the default): the gauge maps the car's dimmer itself, tuned on the gauge (Settings →
-    Display → *Car dimmer levels*). With `lights` false the panel runs at the gauge's own
-    brightness (the home screen's arc, *day brightness*), because in daylight the dimmer wheel sits
-    wherever it was left for the night. Otherwise (`lights` true or left out) a `dimmer` reading
+    Display → *Car dimmer levels*). While the dash is in day illumination (`night` false, or,
+    with no `night`, `lights` false) the panel runs at the gauge's own brightness (the home
+    screen's arc, *day brightness*), because in daylight the dimmer wheel sits wherever it was left
+    for the night. Otherwise (`night` true, or no `night` and `lights` true or left out) a `dimmer` reading
     maps linearly between the gauge's level at the wheel's darkest reading (default 15 % at
     0.0 %) and at its brightest (default 50 % at 75.5 %), held at the end level beyond either end.
     A beacon with no `dimmer` (an older display, or one without MS-CAN) falls back to Display.
@@ -293,7 +301,7 @@ with nothing configured on either side:
 
   Five seconds after the last beacon the gauge's own setting returns. The engine-off screen runs
   at this level capped at 40 %, so at night it dims with the dial. The display's own map is
-  dimmer 0 % → 25 % panel, 75 % → 100 %, with the same headlamp rule; the gauge keeps its own levels because an AMOLED and the display's LCD backlight
+  dimmer 0 % → 25 % panel, 75 % → 100 %, with the same day/night rule; the gauge keeps its own levels because an AMOLED and the display's LCD backlight
   need different curves.
 - **The gauge shows the link** on Settings → Network ("OBD Display 10.42.0.1", the last beacon's
   source, or "OBD Display not heard" after 5 s without one) and, with what the car sends, on the

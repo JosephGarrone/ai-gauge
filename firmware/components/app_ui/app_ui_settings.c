@@ -682,7 +682,12 @@ static void dimmer_tick(lv_obj_t *p)
     } else {
         snprintf(dim, sizeof(dim), "No dimmer");
     }
-    const char *lights = in->lights > 0 ? "lamps on" : in->lights == 0 ? "lamps off" : "lamps ?";
+    /* The dash's own day/night when known (what Car mode follows), else the headlamps. */
+    const char *lights = in->night > 0    ? "dash night"
+                         : in->night == 0 ? "dash day"
+                         : in->lights > 0 ? "lamps on"
+                         : in->lights == 0 ? "lamps off"
+                                           : "lamps ?";
     if (set->dim_source != APP_SETTINGS_DIM_CAR) {
         lv_label_set_text_fmt(g.dim_status, "%s, %s: not in Car", dim, lights);
         return;

@@ -64,7 +64,7 @@ static void test_beacons(void)
 
     /* A later version's unknown fields are ignored. */
     b = parse("{\"t\":\"obd\",\"ver\":2,\"seq\":3,\"bright\":50,\"dimmer\":20.0,\"lights\":true,"
-              "\"night\":true,\"theme\":\"dark\"}");
+              "\"mood\":true,\"theme\":\"dark\"}");
     CHECK(b.bright == 50 && b.has_dimmer && b.lights == 1);
 
     /* Out of range or malformed reads as unknown. */
@@ -80,6 +80,15 @@ static void test_beacons(void)
     CHECK(!b.has_dimmer && b.lights == -1);
 
     /* Barometric pressure: the display's reference for boost, kPa absolute. */
+    /* night: the dash's own day/night, absent or malformed reads as unknown. */
+    b = parse("{\"t\":\"obd\",\"ver\":1,\"seq\":10,\"bright\":100,\"lights\":true,\"night\":false}");
+    CHECK(b.lights == 1 && b.night == 0);
+    b = parse("{\"t\":\"obd\",\"night\":true,\"lights\":false}");
+    CHECK(b.lights == 0 && b.night == 1);
+    b = parse("{\"t\":\"obd\",\"night\":1}");
+    CHECK(b.night == -1);
+    CHECK(parse("{\"t\":\"obd\",\"lights\":true}").night == -1);
+
     b = parse("{\"t\":\"obd\",\"ver\":1,\"seq\":9,\"bright\":62,\"dimmer\":41.5,\"lights\":true,\"baro\":101.8}");
     CHECK(b.has_baro && fabsf(b.baro - 101.8f) < 1e-4f && b.has_dimmer && b.lights == 1);
     b = parse("{\"t\":\"obd\",\"baro\":60.0}");
@@ -114,12 +123,23 @@ static void test_telemetry(void)
 static const app_settings_dim_map_t k_map = {
     .dimmer_dark_x10 = 0, .dimmer_bright_x10 = 755, .level_dark = 15, .level_bright = 50};
 
+static uint8_t level_night(app_settings_dim_source_t src, uint8_t own, bool linked, int bright, bool has_dim,
+                           float dim, int lights, int night)
+{
+    app_settings_dim_input_t in = {.linked     = linked,
+                                   .bright     = bright,
+                                   .has_dimmer = has_dim,
+                                   .dimmer     = dim,
+                                   .lights     = (int8_t)lights,
+                                   .night      = (int8_t)night};
+    return app_settings_dim_level(src, own, &k_map, &in);
+}
+
+/* No day/night reading: the headlamps stand in, as from a display older than ADR 0022. */
 static uint8_t level(app_settings_dim_source_t src, uint8_t own, bool linked, int bright, bool has_dim,
                      float dim, int lights)
 {
-    app_settings_dim_input_t in = {
-        .linked = linked, .bright = bright, .has_dimmer = has_dim, .dimmer = dim, .lights = (int8_t)lights};
-    return app_settings_dim_level(src, own, &k_map, &in);
+    return level_night(src, own, linked, bright, has_dim, dim, lights, -1);
 }
 
 static void test_brightness(void)
@@ -148,6 +168,17 @@ static void test_brightness(void)
     /* Car without a dimmer reading: the display's level scales, as Display mode does. */
     CHECK(level(car, 80, true, 50, false, 0.0f, 1) == 40);
     CHECK(level(car, 80, true, -1, false, 0.0f, -1) == 80);
+
+    /* Car: the dash's own day/night wins over the headlamps when known. Day with the
+     * auto-headlamps on is the day level; night with the park lamps alone (headlamps off) follows
+     * the map. */
+    CHECK(level_night(car, 70, true, 62, true, 0.0f, 1, 0) == 70);
+    CHECK(level_night(car, 70, true, 62, true, 75.5f, 0, 1) == 50);
+    CHECK(level_night(car, 70, true, 62, true, 0.0f, 0, 1) == 15);
+    CHECK(level_night(car, 70, true, 62, true, 37.75f, -1, 1) == 33);
+    CHECK(level_night(car, 70, true, 25, true, 0.0f, -1, 0) == 70);
+    /* Display mode ignores it: the display's own level already follows it. */
+    CHECK(level_night(disp, 80, true, 50, true, 0.0f, 1, 0) == 40);
 
     /* Display: own x bright / 100, never below the floor. */
     CHECK(level(disp, 80, true, 50, true, 0.0f, 1) == 40);

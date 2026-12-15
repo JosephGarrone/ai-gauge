@@ -43,13 +43,20 @@ typedef struct {
     bool   has_dimmer;
     float  dimmer;     /**< The car's dash dimmer, 0-100 %. */
     int8_t lights;     /**< Headlamps: 1 on, 0 off, -1 unknown. */
+    /**
+     * The dash's own day/night illumination (the BCM's decision, MS-CAN 0x340): 1 night, 0 day,
+     * -1 unknown. Wins over lights when known: the dash stays in day with the auto-headlamps on
+     * in daylight, and goes to night with the park lamps alone. ADR 0022.
+     */
+    int8_t night;
 } app_settings_dim_input_t;
 
 /**
  * @brief The panel's brightness now.
  *
  * @param own The gauge's own brightness (the home screen's arc): the level with no display, with
- *            the mode off, and, in car mode, with the headlamps off (the day level).
+ *            the mode off, and, in car mode, while the dash is in day illumination (the day
+ *            level; with no day/night reading, while the headlamps are off).
  * @return Percent, never below APP_SETTINGS_BRIGHTNESS_MIN.
  */
 uint8_t app_settings_dim_level(app_settings_dim_source_t source, uint8_t own,

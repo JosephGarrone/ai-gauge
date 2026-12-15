@@ -26,6 +26,7 @@ typedef struct {
     bool    has_dimmer;
     float   dimmer; /**< The car's dash dimmer, 0-100 %, when has_dimmer. */
     int8_t  lights; /**< Headlamps: 1 on, 0 off, -1 unknown. */
+    int8_t  night;  /**< The dash's own illumination: 1 night, 0 day, -1 unknown. */
     bool    has_baro;
     float   baro;   /**< Barometric pressure boost is worked out against, kPa absolute, when has_baro. */
     uint8_t src[4]; /**< The sender's IPv4 address, filled in by the receiver, not the parser. */
