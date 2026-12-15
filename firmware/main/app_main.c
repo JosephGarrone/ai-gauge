@@ -40,6 +40,7 @@
 #include "net_svc.h"
 #include "panel_gate.h"
 #include "sensor_hub.h"
+#include "settings_api.h"
 
 static const char *TAG = "app_main";
 
@@ -1054,6 +1055,21 @@ static void on_restart(bool factory_reset)
     esp_restart();
 }
 
+/* ---------------------------------------------------- settings over HTTP ------- */
+
+/* POST /api/settings's face pick, with the display lock held: as the gauge's picker, then the list follows. */
+static void remote_select_face(const char *id)
+{
+    on_gauge_selected(id);
+    publish_face_lists();
+}
+
+static const char *remote_active_face(void) { return s_active_id; }
+static const char *remote_active_channel(void) { return s_active_cfg->source.channel; }
+
+/* POST /api/restart, on the HTTP task once its reply has gone. */
+static void remote_restart(void) { on_restart(false); }
+
 /* Why the chip last reset. A brownout reports itself here, which makes power problems visible
  * instead of looking like a flaky USB connection. */
 static const char *reset_reason_str(esp_reset_reason_t r)
@@ -1349,11 +1365,22 @@ void app_main(void)
      */
     vTaskDelay(pdMS_TO_TICKS(NET_START_SETTLE_MS));
 
+    const settings_api_hooks_t settings_hooks = {
+        .select_face    = remote_select_face,
+        .select_reading = on_reading_selected,
+        .active_face    = remote_active_face,
+        .active_channel = remote_active_channel,
+    };
+    settings_api_init(&settings_hooks);
+
     const net_svc_callbacks_t net_cb = {
         .on_config_changed = on_config_changed,
         .on_telemetry      = on_telemetry,
         .on_link_beacon    = on_link_beacon,
         .link_report       = link_report,
+        .settings_get      = settings_api_get,
+        .settings_set      = settings_api_set,
+        .restart           = remote_restart,
 #if CONFIG_AI_GAUGE_REMOTE_CONTROL
         .screenshot         = on_screenshot,
         .screenshot_release = on_screenshot_release,

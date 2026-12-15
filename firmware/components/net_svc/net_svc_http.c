@@ -200,7 +200,7 @@ static bool allow_loopback_origin(httpd_req_t *req, char *origin, size_t origin_
  * application/x-www-form-urlencoded, and pulling in a full parser for two fields is not
  * worth the flash.
  */
-static bool form_field(const char *body, const char *name, char *out, size_t out_len)
+bool net_svc_form_field(const char *body, const char *name, char *out, size_t out_len)
 {
     char key[32];
     int  key_len = snprintf(key, sizeof(key), "%s=", name);
@@ -444,8 +444,8 @@ static esp_err_t wifi_post(httpd_req_t *req)
     char ssid[NET_SVC_SSID_LEN] = {0};
     char pass[64]               = {0};
 
-    bool have_ssid = form_field(body, "ssid", ssid, sizeof(ssid));
-    form_field(body, "password", pass, sizeof(pass));
+    bool have_ssid = net_svc_form_field(body, "ssid", ssid, sizeof(ssid));
+    net_svc_form_field(body, "password", pass, sizeof(pass));
     free(body);
 
     if (!have_ssid || ssid[0] == '\0') {
@@ -812,8 +812,8 @@ static esp_err_t map_trim_post(httpd_req_t *req)
     }
     char scale_s[24] = {0};
     char offset_s[24] = {0};
-    bool have_scale = form_field(body, "scale", scale_s, sizeof(scale_s));
-    form_field(body, "offset", offset_s, sizeof(offset_s));
+    bool have_scale = net_svc_form_field(body, "scale", scale_s, sizeof(scale_s));
+    net_svc_form_field(body, "offset", offset_s, sizeof(offset_s));
     free(body);
 
     char *end   = NULL;
@@ -849,6 +849,79 @@ static esp_err_t map_trim_post(httpd_req_t *req)
     }
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, reply);
+}
+
+/*
+ * Every setting the gauge's own settings pages hold, for the OBD Display's gauge page
+ * (docs/networking.md, "Settings"). The owner (app_main) builds and applies them.
+ */
+static esp_err_t settings_get_handler(httpd_req_t *req)
+{
+    const net_svc_callbacks_t *cb = net_svc_get_callbacks();
+    if (cb->settings_get == NULL) {
+        return send_json_error(req, "404 Not Found", "settings are not available");
+    }
+    char origin[ORIGIN_LEN];
+    allow_loopback_origin(req, origin, sizeof(origin));
+
+    /* PSRAM: the face list makes it too big for this task's internal-RAM stack. */
+    const size_t len  = 3072;
+    char        *body = heap_caps_malloc(len, MALLOC_CAP_SPIRAM);
+    if (body == NULL) {
+        return send_json_error(req, "500 Internal Server Error", "out of memory");
+    }
+    size_t n = cb->settings_get(body, len);
+    if (n >= len) {
+        free(body);
+        return send_json_error(req, "500 Internal Server Error", "settings did not fit");
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t err = httpd_resp_send(req, body, (ssize_t)n);
+    free(body);
+    return err;
+}
+
+static esp_err_t settings_post_handler(httpd_req_t *req)
+{
+    const net_svc_callbacks_t *cb = net_svc_get_callbacks();
+    if (cb->settings_set == NULL) {
+        return send_json_error(req, "404 Not Found", "settings are not available");
+    }
+    size_t len  = 0;
+    char  *body = read_body(req, &len);
+    if (body == NULL) {
+        return send_json_error(req, "400 Bad Request", "missing body");
+    }
+    char      msg[128] = "";
+    esp_err_t err      = cb->settings_set(body, msg, sizeof(msg));
+    free(body);
+    if (err == ESP_ERR_INVALID_ARG) {
+        return send_json_error(req, "422 Unprocessable Entity", msg[0] ? msg : "invalid setting");
+    }
+
+    char escaped[2 * sizeof(msg)];
+    json_escape(msg, escaped, sizeof(escaped));
+    char reply[sizeof(escaped) + 40];
+    snprintf(reply, sizeof(reply), "{\"ok\":%s,\"message\":\"%s\"}", err == ESP_OK ? "true" : "false",
+             escaped);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, reply);
+}
+
+/* Restart, as System's confirmed Restart on the gauge does. Replies first, then restarts. */
+static esp_err_t restart_post(httpd_req_t *req)
+{
+    const net_svc_callbacks_t *cb = net_svc_get_callbacks();
+    if (cb->restart == NULL) {
+        return send_json_error(req, "404 Not Found", "restart is not available");
+    }
+    httpd_resp_set_status(req, "202 Accepted");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":true,\"message\":\"Restarting\"}");
+    vTaskDelay(pdMS_TO_TICKS(300)); /* let the reply leave before the stack goes */
+    cb->restart();
+    return ESP_OK;
 }
 
 static esp_err_t sensors_get(httpd_req_t *req)
@@ -1278,7 +1351,7 @@ esp_err_t net_svc_http_start(void)
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.uri_match_fn   = httpd_uri_match_wildcard; /* wildcard config routes */
-    cfg.max_uri_handlers = 18;
+    cfg.max_uri_handlers = 21; /* the routes below, plus one spare */
     /*
      * The server reserves 3 of lwIP's sockets for itself, so this must stay well under
      * CONFIG_LWIP_MAX_SOCKETS or httpd_start() refuses to run. Four concurrent connections
@@ -1304,6 +1377,9 @@ esp_err_t net_svc_http_start(void)
         {.uri = "/api/ota",          .method = HTTP_POST,   .handler = ota_post},
         {.uri = "/api/sensors",      .method = HTTP_GET,    .handler = sensors_get},
         {.uri = "/api/sensors/map-trim", .method = HTTP_POST, .handler = map_trim_post},
+        {.uri = "/api/settings",     .method = HTTP_GET,    .handler = settings_get_handler},
+        {.uri = "/api/settings",     .method = HTTP_POST,   .handler = settings_post_handler},
+        {.uri = "/api/restart",      .method = HTTP_POST,   .handler = restart_post},
         {.uri = "/api/update",       .method = HTTP_GET,    .handler = update_get},
         {.uri = "/api/update/check", .method = HTTP_POST,   .handler = update_check_post},
         {.uri = "/api/update/install", .method = HTTP_POST, .handler = update_install_post},

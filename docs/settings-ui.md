@@ -111,6 +111,9 @@ the glass, or during a GitHub install.
   the Back pill, and scroll-on-focus scrolled a page, and cut off its title, whenever a button in
   that band was tapped.
 - Several choices cost one widget as a buttonmatrix (`segmented()`). Prefer it to separate buttons.
+- **A new setting also goes in `GET`/`POST /api/settings`** ([networking.md](networking.md#settings),
+  `firmware/main/settings_api.c`), so the OBD Display can reach it. A change made from there closes
+  any open page back to the settings home.
 - Anything disruptive (dropping WiFi, restarting, erasing) is a `confirm_button()`: the first tap turns it red with "Tap again to ...", and only a second tap within `CONFIRM_MS` (4 s) acts. One is armed at a time.
 
 ## Measured

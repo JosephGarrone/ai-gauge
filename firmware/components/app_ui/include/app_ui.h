@@ -19,7 +19,7 @@
 #include "esp_err.h"
 #include "lvgl.h"
 
-#include "app_settings_dim.h"
+#include "app_settings.h"
 #include "board_profile.h"
 #include "gauge_config.h"
 #include "gauge_render.h"
@@ -261,6 +261,15 @@ uint8_t app_ui_panel_brightness(void);
 
 /** @brief The level last written to the panel's backlight, %, or -1 before the first. Any task. */
 int app_ui_panel_level(void);
+
+/**
+ * @brief Show settings changed from outside the settings pages (`POST /api/settings`).
+ *
+ * Call with the display lock held, after the app_settings_set_*() and sensor_hub_set_cal() calls.
+ * Applies whatever differs from @p before, and closes an open settings page, whose controls would
+ * still show the old values (the settings home stays up, its brightness arc refreshed).
+ */
+void app_ui_settings_changed(const app_settings_t *before);
 
 #ifdef __cplusplus
 }

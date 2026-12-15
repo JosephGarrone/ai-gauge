@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "app_main.c"
         "panel_gate.c"
+        "settings_api.c"
     INCLUDE_DIRS
         "."
     REQUIRES

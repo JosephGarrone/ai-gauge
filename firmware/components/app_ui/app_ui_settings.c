@@ -1618,6 +1618,35 @@ void settings_build(lv_obj_t *tile, const board_profile_t *board, const gauge_co
     ESP_LOGI(TAG, "settings ready");
 }
 
+void app_ui_settings_changed(const app_settings_t *before)
+{
+    const app_settings_t *set = app_settings_get();
+
+    close_page();
+    home_refresh_brightness();
+
+    if (set->rotation != before->rotation) {
+        app_ui_priv_apply_rotation(set->rotation);
+    }
+    if (set->fps_cap != before->fps_cap) {
+        app_ui_priv_apply_fps_cap(set->fps_cap);
+    }
+    if (set->show_fps != before->show_fps) {
+        app_ui_priv_show_fps_badge(set->show_fps);
+    }
+    if (set->pressure_decimals != before->pressure_decimals || set->temp_step != before->temp_step ||
+        set->show_peak != before->show_peak || set->trend_window != before->trend_window) {
+        app_ui_priv_apply_gauge_prefs();
+    }
+    if (set->pixel_shift != before->pixel_shift) {
+        app_ui_priv_apply_pixel_shift();
+    }
+    if (set->engine_off_screen != before->engine_off_screen) {
+        app_ui_priv_apply_engine_off();
+    }
+    app_ui_priv_apply_brightness(); /* brightness, the dim mode and its map all feed it */
+}
+
 void settings_tick(bool settings_visible)
 {
     if (!settings_visible) {

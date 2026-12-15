@@ -66,6 +66,9 @@ Served on port 80, at most four concurrent connections.
 | `POST` | `/api/ota` | Raw application image as the body, `application/octet-stream` with a `Content-Length`; see [OTA](#ota) |
 | `GET` | `/api/sensors` | Sensor board state: per-input raw ADC code, pin voltage, reads/s and count; channel values; MAP volts at the connector (`map_v`), the reference boost is taken against (`zero_kpa`) and where it came from (`zero_src`: `display` for the beacon's `baro`, `auto`, `stored`); faults; last I2C bus scan |
 | `POST` | `/api/sensors/map-trim` | Form-encoded `scale` and `offset` (kPa): MAP reads `scale × MAP + offset` from now on, saved; only the MAP line and zero change. See [Trimming MAP](#the-obd-display-link) |
+| `GET` | `/api/settings` | Every setting on the gauge's settings pages, one flat JSON object; see [Settings](#settings) |
+| `POST` | `/api/settings` | Form-encoded, any subset of the same fields; all are checked before any changes, then applied and saved. See [Settings](#settings) |
+| `POST` | `/api/restart` | Restart, as System's *Restart* (`202`, then restarts) |
 | `GET` | `/api/update` | `{"state","running","latest","target","progress","message","repo"}`, see [Updates from GitHub](#updates-from-github); also follows a push to `/api/ota` |
 | `POST` | `/api/update/check` | Look for a newer release now (`202`; `409` with no connection or while busy) |
 | `POST` | `/api/update/install` | Install the release a check found (`202`; `409` if there is none) |
@@ -75,6 +78,50 @@ Served on port 80, at most four concurrent connections.
 
 `GET /api/config/<id>` returns a parsed summary; add `.xml` for the file itself. The file is
 returned even if it no longer parses, so it can be fixed.
+
+### Settings
+
+`GET /api/settings` returns every setting the gauge's own settings pages hold, so the OBD Display
+can show and change them ([ADR 0021](adr/0021-settings-over-http.md)). `POST /api/settings` takes
+the same names, form-encoded, any subset of them. Every field is checked before anything changes:
+a bad one is refused with `422` and `{"error":"<field>: ..."}`, and nothing is applied. Otherwise
+the reply is `{"ok":true,"message":"Saved"}`, the changes show at once (as a tap on the gauge's
+page would) and are saved. An open settings page on the gauge closes back to the settings home,
+since its controls would show the old values. Code: `firmware/main/settings_api.c`.
+
+| Field | Values | Gauge page |
+|---|---|---|
+| `brightness` | 10-100 (%); the day level while `dim_source` is `car` | Home arc |
+| `rotation` | `"0"`, `"90"`, `"180"`, `"270"` | Display |
+| `fps_cap` | `"30"`, `"45"`, `"60"`, `"off"` | Display |
+| `pixel_shift` | `"off"`, `"1m"`, `"3m"`, `"10m"` | Display |
+| `engine_off_screen` | bool | Display |
+| `dim_source` | `"off"`, `"display"`, `"car"` | Display |
+| `dim_level_dark`, `dim_level_bright` | 10-100 (%) | Car dimmer |
+| `dim_read_dark`, `dim_read_bright` | 0-100 (%, 0.1 steps) | Car dimmer |
+| `pressure_decimals` | `"auto"`, `"0"`, `"1"`, `"2"` | Faces |
+| `temp_step` | `"1"`, `"10"` | Faces |
+| `show_peak` | bool | Faces |
+| `trend` | `"30"`, `"60"`, `"120"` (s) | Faces |
+| `show_fps` | bool | System |
+| `map_v_lo`, `map_v_hi` | V at the range's ends | Calibrate |
+| `map_p_lo_kpa`, `map_p_hi_kpa` | kPa at those ends | Calibrate |
+| `map_gauge` | bool: the sensor reads gauge, not absolute | Calibrate |
+| `ratiometric`, `auto_zero` | bool | Calibrate |
+| `zero_kpa` | the stored zero, kPa | Calibrate |
+| `boost_tau_ms`, `egt_tau_ms` | smoothing, ms | Calibrate |
+| `egt_offset_c` | °C | Calibrate |
+| `map_div`, `supply_div`, `ignition_div` | divider ratios | Calibrate |
+| `face` | a stored face's id: show it | Faces (swipe) |
+| `reading` | a channel a stored face reads: show the face last used for it | Faces |
+| `faces` | GET only: `[{"id","channel"}]`, the stored faces | |
+| `zero_boost` | POST only, `1`: *Zero boost now*, after the rest. A refusal answers `{"ok":false,"message":...}` with the rest applied | Sensors |
+
+Booleans are JSON booleans in the reply and `1`/`0` (or `true`/`false`) in a POST. Calibration
+values are clamped by `sensor_hub_set_cal()` as the gauge's steppers are; the reply to the next GET
+shows what was kept. A change to the MAP transfer function drops the zero in use back to the stored
+one and runs the auto-zero again, as on the gauge. *Reset network* and *Factory reset* are not
+offered: either takes the gauge off the network that the request came over.
 
 ### Browser access and the face editor
 
@@ -423,6 +470,8 @@ is recorded in [performance.md](performance.md) and [display-pipeline.md](displa
 - The OBD Display link is unauthenticated like everything else here: anything on the network can
   send a beacon (and so set the gauge's brightness, within its own levels) or values for the
   face's channel, and receive the gauge's readings.
+- `POST /api/settings` and `POST /api/restart` need no preflight (form-encoded), so any web page
+  can change a gauge's settings, blind, or restart it, as `/api/sensors/map-trim` already could.
 - Remote control lets anyone on the network see the screen and operate it, including settings
   and "Reset network". `POST /api/input` needs no preflight, so a web page can send gestures too,
   blind. Turn off `CONFIG_AI_GAUGE_REMOTE_CONTROL` for builds where that matters.

@@ -121,7 +121,31 @@ typedef struct {
     esp_err_t (*screenshot)(net_svc_image_t *out);
     void      (*screenshot_release)(net_svc_image_t *img);
     esp_err_t (*gesture)(const net_svc_gesture_t *g);
+
+    /*
+     * Settings over HTTP (`GET` and `POST /api/settings`, `POST /api/restart`; docs/networking.md,
+     * "Settings"), for the OBD Display's gauge page. Called on the HTTP task; the owner takes the
+     * display lock for any LVGL work. NULL answers 404.
+     *
+     * settings_get writes the whole JSON object and returns its length (len or more: did not fit).
+     * settings_set takes the form body (any subset of the fields), checks every field before
+     * changing anything, and fills msg with a one-line result: ESP_ERR_INVALID_ARG for a field it
+     * refused (nothing is changed), ESP_FAIL for an action that was declined (the rest applied).
+     * restart is called after the reply has gone.
+     */
+    size_t    (*settings_get)(char *buf, size_t len);
+    esp_err_t (*settings_set)(const char *form, char *msg, size_t msg_len);
+    void      (*restart)(void);
 } net_svc_callbacks_t;
+
+/**
+ * @brief One field of an application/x-www-form-urlencoded body, decoded ('+' and %XX).
+ *
+ * Matches only a whole name ("xssid=" is not "ssid="). @p name is at most 30 characters.
+ *
+ * @return False if the field is absent.
+ */
+bool net_svc_form_field(const char *body, const char *name, char *out, size_t out_len);
 
 /**
  * @brief Start networking.
