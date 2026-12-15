@@ -36,7 +36,11 @@ bar). The firmware hard-coded the first two.
    board measures the barometer.
 4. **"No MAP signal" is detected only where it can be.** The divider pulls an unplugged input to
    0V. The threshold is half the sensor's output at the lowest pressure an engine can pull (10 kPa
-   abs), capped at the old 0.25V. If that comes out under 20mV, the check is off. A 0–5V gauge
+   abs), capped at the old 0.25V. If that comes out under 8mV, the check is off. *Amended
+   2026-12-15:* the cut-off was 20mV, which switched the check off for a 0–5V absolute sensor
+   rated over 12.5 bar (a 14.5 bar one floors at 17mV). An unplugged one then read 0.5 kPa as
+   valid, and against the display's barometric pressure (ADR 0020) that is −100 kPa of boost,
+   reported over the link. An unplugged input reads 1–2mV, so 8mV still separates it. A 0–5V gauge
    sensor outputs 0V at rest, so unplugged and at rest look the same, and it is better to read
    zero than to show a fault every time the engine is off. The high limit becomes the sensor's top
    output + 0.25V, or 4.85V if that is higher.

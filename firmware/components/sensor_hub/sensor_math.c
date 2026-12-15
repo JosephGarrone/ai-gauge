@@ -180,8 +180,11 @@ bool sensor_math_map_trim(float *v_lo, float *p_lo, float *v_hi, float *p_hi, fl
     return false;
 }
 
-/* An unplugged input reads ~1 mV; below this a floor is too close to 0V to separate from it. */
-#define MAP_OPEN_MIN_V 0.02f
+/*
+ * An unplugged input reads 1-2 mV; below this a floor is too close to 0V to separate from it. 8 mV
+ * keeps every absolute 0-5V range the gauge accepts (up to 2000 kPa: 12.5 mV) detectable.
+ */
+#define MAP_OPEN_MIN_V 0.008f
 #define MAP_OPEN_MAX_V 0.25f
 
 float sensor_math_map_open_v(float v_lo, float p_lo, float v_hi, float p_hi, float p_floor)

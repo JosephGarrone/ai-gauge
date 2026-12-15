@@ -145,6 +145,10 @@ static void test_map_open_threshold(void)
           "0.5-4.5V abs: capped at 0.25 V");
     CHECK(NEAR(sensor_math_map_open_v(0.0f, 0.0f, 5.0f, 800.0f, 10.0f), 0.03125, 1e-6),
           "0-5V abs: half the 10 kPa output");
+    CHECK(NEAR(sensor_math_map_open_v(0.0f, 0.0f, 5.0f, 1450.0f, 10.0f), 0.0172414, 1e-6),
+          "0-5V abs 14.5 bar: still detectable (an unplugged input reads ~2 mV)");
+    CHECK(NEAR(sensor_math_map_open_v(0.0f, 0.0f, 5.0f, 2000.0f, 10.0f), 0.0125, 1e-6),
+          "0-5V abs 20 bar, the widest range: still detectable");
     CHECK(sensor_math_map_open_v(0.0f, 0.0f, 5.0f, 413.69f, -91.0f) == 0.0f,
           "0-5V gauge: 0 V at rest, undetectable");
     CHECK(NEAR(sensor_math_map_open_v(0.5f, 0.0f, 4.5f, 413.69f, -91.0f), 0.25, 1e-6),
