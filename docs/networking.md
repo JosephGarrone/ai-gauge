@@ -239,7 +239,10 @@ with nothing configured on either side:
     Illumination_Level_A (1024 is day, any other value a night level), which is what the cluster
     follows. The BCM goes to night only with the exterior lamps on (the park lamps are enough) and
     the light sensor reading dark, so with the auto-headlamps on in daylight `lights` is true and
-    `night` false. [ADR 0022](adr/0022-brightness-follows-dash-day-night.md).
+    `night` false. Without a fresh `0x340` the display sends the same rule worked out from the
+    lamps and the light sensor (lamps off is day; lamps on is night once the sensor has read dark
+    for 10 s), and leaves `night` out rather than send the headlamps as night.
+    [ADR 0022](adr/0022-brightness-follows-dash-day-night.md).
   - `baro` is the barometric pressure the display works boost out against, kPa absolute, one
     decimal: its `engine.barometric_pressure` (the PCM's broadcast on CAN `0x189`, or the fixed
     value set under the display's Settings → Vehicle → Barometric pressure), averaged over the last

@@ -609,7 +609,7 @@ typedef enum {
 } dim_param_t;
 
 static const char *const k_dim_names[DIM_P_COUNT] = {
-    "Day: headlamps off",
+    "Day: dash in day",
     "Night: wheel darkest",
     "Night: wheel brightest",
     "Wheel darkest reads",
@@ -1502,8 +1502,8 @@ static void brightness_cb(lv_event_t *e)
 }
 
 /*
- * The arc's value and what it is called. Following the car's dimmer, it is the level with the
- * headlamps off, and the dimmer's map takes over at night (ADR 0018).
+ * The arc's value and what it is called. Following the car's dimmer, it is the level while the
+ * dash is in day illumination, and the dimmer's map takes over at night (ADRs 0018, 0022).
  */
 static void home_refresh_brightness(void)
 {

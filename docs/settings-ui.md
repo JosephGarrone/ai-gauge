@@ -32,7 +32,7 @@ with `tools/remote/gauge_remote.py`, masked to the round panel.
     reach the buttons.
   - Brightness moves in 5% steps. It applies while dragging and is saved on release.
   - While *Dim with OBD Display* is on Car, the arc is labelled **DAY BRIGHTNESS**: it is the
-    level with the headlamps off (and with no OBD Display), and at night the Car dimmer page's
+    level while the dash is in day illumination (and with no OBD Display), and at night the Car dimmer page's
     levels apply instead ([ADR 0018](adr/0018-brightness-from-car-dimmer.md)).
 - **Pages:** a title at the top and a floating **Back** pill at the bottom centre, where the circle
   is still wide. Every page is built when it opens and deleted when it closes.
@@ -62,7 +62,7 @@ once):
 
 | Value | Default | Step |
 |---|---|---|
-| *Day: headlamps off*, the panel with the headlamps off; the same setting as the home arc | 50 % | 5 % |
+| *Day: dash in day*, the panel while the dash is in day illumination; the same setting as the home arc | 50 % | 5 % |
 | *Night: wheel darkest*, the panel at the dimmer's darkest reading | 15 % | 5 % |
 | *Night: wheel brightest*, the panel at its brightest reading | 50 % | 5 % |
 | *Wheel darkest reads*, the dimmer reading at the wheel's darkest end | 0.0 % | 0.5 % |
