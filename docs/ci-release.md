@@ -9,9 +9,9 @@ developed against a pipeline that does not exist.
 1. Build `firmware/` with `espressif/esp-idf-ci-action@v1`, pinned to `esp_idf_version:
    v5.5.1` and `target: esp32s3` — the same version used locally, so CI and developer builds
    cannot diverge. The version reaches CMake as `AI_GAUGE_VERSION`, passed into the action's
-   container with `extra_docker_args: -e ...`: the action does not forward the job's `env:`, and
-   until 17 Dec 2026 every CI image fell back to `git describe` (`v1.2.1` on a tag, a bare short
-   SHA on the bundled builds) instead of the version in `ota.json`. The container's ccache is
+   container with `extra_docker_args: -e ...`, because the action does not forward the job's
+   `env:`. Without it CMake falls back to `git describe` (`v1.2.1` on a tag, a bare short SHA in
+   obd-display's shallow submodule), which is not the version in `ota.json`. The container's ccache is
    kept in `.ccache/` in the workspace and cached between runs; `release.yml` restores it
    read-only, and checks the image's `esp_app_desc_t.version` equals the manifest's before it
    publishes.

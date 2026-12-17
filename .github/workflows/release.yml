@@ -35,8 +35,8 @@ jobs:
           restore-keys: ccache-esp32s3-idf5.5.1-
 
       # The action does not pass the job's environment into its container, so the version goes in
-      # with -e. Without it CMake fell back to git describe, the image reported "v1.2.1" against
-      # ota.json's "1.2.1", and a gauge's own GitHub update refused it (net_svc_update.c compares
+      # with -e. Without it CMake falls back to git describe, the image reports "v1.2.1" against
+      # ota.json's "1.2.1", and a gauge's own GitHub update refuses it (net_svc_update.c compares
       # the two exactly).
       - name: Build
         uses: espressif/esp-idf-ci-action@v1

@@ -73,7 +73,7 @@ jobs:
           restore-keys: ccache-esp32s3-idf5.5.1-
 
       # The action does not pass the job's environment into its container, so the version goes in
-      # with -e. Without it CMake fell back to git describe (a bare short sha, or "v1.2.1" with the v).
+      # with -e. Without it CMake falls back to git describe (a bare short sha, or "v1.2.1" with the v).
       - name: Build
         uses: espressif/esp-idf-ci-action@v1
         with:
