@@ -13,7 +13,7 @@ jobs:
     name: host tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # gauge_config has no ESP-IDF or LVGL dependency, so its parser is tested here
       # rather than on hardware. See docs/architecture.md.
@@ -27,9 +27,9 @@ jobs:
     name: face editor
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -50,7 +50,7 @@ jobs:
     name: firmware (esp32s3)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Derive version
         id: version
@@ -66,7 +66,7 @@ jobs:
       # The esp-idf image already compiles through ccache; this keeps its cache between runs. It
       # lives in the workspace because that is what the build container mounts.
       - name: Compiler cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .ccache
           key: ccache-esp32s3-idf5.5.1-${{ github.sha }}
@@ -103,7 +103,7 @@ jobs:
 
       # ai-gauge-merged.bin flashes to offset 0x0 and contains bootloader, partition
       # table, application and filesystem. See docs/build-and-flash.md.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ai-gauge-${{ steps.version.outputs.value }}
           if-no-files-found: error

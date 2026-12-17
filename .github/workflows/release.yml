@@ -20,7 +20,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.value }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Derive version
         id: version
@@ -28,7 +28,7 @@ jobs:
 
       # Objects from build.yml's runs on main; restored only, so a tag build never writes the cache.
       - name: Compiler cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .ccache
           key: ccache-esp32s3-idf5.5.1-${{ github.sha }}
@@ -75,7 +75,7 @@ jobs:
           fi
 
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           fail_on_unmatched_files: true
