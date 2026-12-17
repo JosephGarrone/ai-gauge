@@ -26,14 +26,27 @@ jobs:
         id: version
         run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
+      # Objects from build.yml's runs on main; restored only, so a tag build never writes the cache.
+      - name: Compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-esp32s3-idf5.5.1-${{ github.sha }}
+          restore-keys: ccache-esp32s3-idf5.5.1-
+
+      # The action does not pass the job's environment into its container, so the version goes in
+      # with -e. Without it CMake fell back to git describe, the image reported "v1.2.1" against
+      # ota.json's "1.2.1", and a gauge's own GitHub update refused it (net_svc_update.c compares
+      # the two exactly).
       - name: Build
         uses: espressif/esp-idf-ci-action@v1
-        env:
-          AI_GAUGE_VERSION: ${{ steps.version.outputs.value }}
         with:
           esp_idf_version: v5.5.1
           target: esp32s3
           path: firmware
+          extra_docker_args: >-
+            -e AI_GAUGE_VERSION=${{ steps.version.outputs.value }}
+            -e CCACHE_DIR=/app/${{ github.repository }}/.ccache
           command: |
             idf.py build &&
             cd build &&
@@ -52,6 +65,14 @@ jobs:
           printf '{"version":"%s","tag":"%s","app":"ai-gauge.bin","size":%s,"sha256":"%s"}\n' \
             "${VERSION}" "${GITHUB_REF_NAME}" "${size}" "${sha}" > ota.json
           cat ota.json
+          # esp_app_desc_t.version: 32 bytes at offset 48 (24-byte image header, 8-byte segment
+          # header, then magic, secure_version and 8 reserved bytes).
+          built="$(python3 -c 'import sys; print(open(sys.argv[1], "rb").read()[48:80].split(b"\0")[0].decode())' firmware/build/ai-gauge.bin)"
+          echo "image reports ${built}"
+          if [ "$built" != "${VERSION}" ]; then
+            echo "::error::firmware/build/ai-gauge.bin reports ${built}, not ${VERSION}"
+            exit 1
+          fi
 
       - name: Publish release
         uses: softprops/action-gh-release@v2

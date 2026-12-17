@@ -8,7 +8,13 @@ developed against a pipeline that does not exist.
 
 1. Build `firmware/` with `espressif/esp-idf-ci-action@v1`, pinned to `esp_idf_version:
    v5.5.1` and `target: esp32s3` — the same version used locally, so CI and developer builds
-   cannot diverge.
+   cannot diverge. The version reaches CMake as `AI_GAUGE_VERSION`, passed into the action's
+   container with `extra_docker_args: -e ...`: the action does not forward the job's `env:`, and
+   until 17 Dec 2026 every CI image fell back to `git describe` (`v1.2.1` on a tag, a bare short
+   SHA on the bundled builds) instead of the version in `ota.json`. The container's ccache is
+   kept in `.ccache/` in the workspace and cached between runs; `release.yml` restores it
+   read-only, and checks the image's `esp_app_desc_t.version` equals the manifest's before it
+   publishes.
 2. Merge bootloader, partition table, application and LittleFS image into one flashable file:
    ```
    esptool.py --chip esp32s3 merge_bin -o ai-gauge-merged.bin @flash_args
@@ -100,7 +106,8 @@ The manifest names the merged binary at offset `0x0`:
 Semantic-ish versioning on git tags: `v<major>.<minor>.<patch>`.
 
 The version is derived from the tag and compiled in, so `GET /api/status` and the settings
-screen report exactly which build is running. Untagged builds report the short commit SHA —
+screen report exactly which build is running. Untagged CI builds report `0.0.0-dev+<sha>` and
+untagged local builds the short commit SHA (`git describe`) —
 a device should always be able to tell you precisely what firmware it has, without guesswork.
 
 | Bump | When |

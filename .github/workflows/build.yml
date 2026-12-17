@@ -63,16 +63,31 @@ jobs:
 
       # ESP-IDF version is pinned to match the local toolchain, so CI and developer
       # builds cannot diverge. The BSP requires >= 5.5.
+      # The esp-idf image already compiles through ccache; this keeps its cache between runs. It
+      # lives in the workspace because that is what the build container mounts.
+      - name: Compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-esp32s3-idf5.5.1-${{ github.sha }}
+          restore-keys: ccache-esp32s3-idf5.5.1-
+
+      # The action does not pass the job's environment into its container, so the version goes in
+      # with -e. Without it CMake fell back to git describe (a bare short sha, or "v1.2.1" with the v).
       - name: Build
         uses: espressif/esp-idf-ci-action@v1
-        env:
-          AI_GAUGE_VERSION: ${{ steps.version.outputs.value }}
         with:
           esp_idf_version: v5.5.1
           target: esp32s3
           path: firmware
+          extra_docker_args: >-
+            -e AI_GAUGE_VERSION=${{ steps.version.outputs.value }}
+            -e CCACHE_DIR=/app/${{ github.repository }}/.ccache
+            -e CCACHE_MAXSIZE=1G
           command: |
+            { ccache -z > /dev/null || true; } &&
             idf.py build &&
+            { ccache -s || true; } &&
             cd build &&
             esptool.py --chip esp32s3 merge_bin -o ai-gauge-merged.bin @flash_args
 
