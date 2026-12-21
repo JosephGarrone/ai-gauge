@@ -184,12 +184,12 @@ static void test_egt_gate(void)
     sensor_math_egt_gate_t g;
     float                  out = 0.0f;
 
-    /* First sample is trusted; a real climb at 300 C/s passes untouched. */
+    /* First sample is trusted; a real climb at 180 C/s passes untouched. */
     sensor_math_egt_gate_reset(&g);
     CHECK(sensor_math_egt_gate(&g, 300.0f, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT && out == 300.0f,
           "first sample");
     for (int i = 1; i <= 10; i++) {
-        float v = 300.0f + 30.0f * (float)i;
+        float v = 300.0f + 18.0f * (float)i;
         CHECK(sensor_math_egt_gate(&g, v, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT && out == v,
               "climb step %d", i);
     }
@@ -228,6 +228,24 @@ static void test_egt_gate(void)
     CHECK(gate_feed(&g, 700.0f, 9, &out) == SENSOR_MATH_EGT_HOLD && out == 200.0f, "step held");
     CHECK(sensor_math_egt_gate(&g, 700.0f, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT && out == 700.0f,
           "step taken up");
+
+    /* A climb at 350 C/s: held, taken up within a second each time, never invalid. */
+    sensor_math_egt_gate_reset(&g);
+    gate_feed(&g, 300.0f, 5, &out);
+    int fast_holds = 0, fast_accepts = 0, fast_bad = 0;
+    for (int i = 1; i <= 30; i++) {
+        sensor_math_egt_verdict_t v = sensor_math_egt_gate(&g, 300.0f + 35.0f * (float)i, 100.0f, &out);
+        fast_holds += v == SENSOR_MATH_EGT_HOLD;
+        fast_accepts += v == SENSOR_MATH_EGT_ACCEPT;
+        fast_bad += v == SENSOR_MATH_EGT_IMPLAUSIBLE;
+    }
+    CHECK(fast_bad == 0 && fast_accepts >= 3, "fast climb: %d accepted, %d held, %d invalid",
+          fast_accepts, fast_holds, fast_bad);
+
+    /* A step after a long steady spell still waits: steady samples do not count towards settling. */
+    sensor_math_egt_gate_reset(&g);
+    gate_feed(&g, 400.0f, 30, &out);
+    CHECK(sensor_math_egt_gate(&g, 440.0f, 100.0f, &out) == SENSOR_MATH_EGT_HOLD, "40 C jump held");
 
     /* After a fault, the next readings must settle; with nothing accepted yet, they need not. */
     sensor_math_egt_gate_distrust(&g);

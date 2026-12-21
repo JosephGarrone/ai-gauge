@@ -107,15 +107,16 @@ float sensor_math_lowpass(float prev, float in, float dt_ms, float tau_ms);
  * Runs on each raw EGT sample, before smoothing. A sample within the slew allowance of the last
  * accepted one is accepted. One outside it is rejected and the last accepted value held, for at
  * most SENSOR_MATH_EGT_HOLD_MS; past that the reading is implausible (the channel goes invalid).
- * A new level is taken up once SENSOR_MATH_EGT_SETTLE_SAMPLES raw samples in a row agree with each
- * other, so a real fast change costs about a second of held needle, and erratic readings never
+ * A new level is taken up once SENSOR_MATH_EGT_SETTLE_SAMPLES rejected samples in a row agree with
+ * each other (within twice the rate), so a real fast change costs about a second of held needle, and erratic readings never
  * settle. The first sample after a reset (startup) is trusted, as before the gate; after an
  * implausible spell, a probe fault or a gap it must settle first. Detail and reasoning: docs/sensor-frontend.md, ADR 0023.
  */
-#define SENSOR_MATH_EGT_MAX_RATE_C_S   400.0f /**< Fastest believable change, C per second. */
+#define SENSOR_MATH_EGT_MAX_RATE_C_S   200.0f /**< Fastest change shown at once, C per second. */
 #define SENSOR_MATH_EGT_NOISE_C        5.0f   /**< Allowance on top of the rate, C. */
 #define SENSOR_MATH_EGT_HOLD_MS        1000.0f
 #define SENSOR_MATH_EGT_SETTLE_SAMPLES 10
+#define SENSOR_MATH_EGT_SETTLE_RATE_X  2.0f /**< Settling samples may differ by this × the rate. */
 
 typedef enum {
     SENSOR_MATH_EGT_ACCEPT,      /**< Output is this sample. */
@@ -130,7 +131,7 @@ typedef struct {
     float last_raw_c; /**< Previous raw sample, accepted or not. */
     bool  have_raw;
     int   rejected;   /**< Samples rejected since good_c. */
-    int   agree;      /**< Raw samples in a row that agree with the one before. */
+    int   agree;      /**< Samples since the last accepted one that agree, in a row. */
 } sensor_math_egt_gate_t;
 
 /** Forget everything; the next sample is trusted. A zeroed gate is the same. */

@@ -230,8 +230,13 @@ sensor_math_egt_verdict_t sensor_math_egt_gate(sensor_math_egt_gate_t *g, float 
 {
     const float step = SENSOR_MATH_EGT_MAX_RATE_C_S * dt_ms / 1000.0f;
 
-    /* Do this sample and the one before agree? Counts towards taking up a new level. */
-    if (g->have_raw && fabsf(in_c - g->last_raw_c) <= step + SENSOR_MATH_EGT_NOISE_C) {
+    /*
+     * Do this sample and the one before agree? Counts, among samples not accepted, towards taking up
+     * a new level. Looser than the gate, so a real climb faster than the gate still settles, while
+     * the wet-probe jumps of hundreds of degrees a sample never do.
+     */
+    if (g->have_raw && fabsf(in_c - g->last_raw_c) <=
+                           SENSOR_MATH_EGT_SETTLE_RATE_X * step + SENSOR_MATH_EGT_NOISE_C) {
         g->agree++;
     } else {
         g->agree = 1;
@@ -247,6 +252,7 @@ sensor_math_egt_verdict_t sensor_math_egt_gate(sensor_math_egt_gate_t *g, float 
         g->suspect  = false;
         g->good_c   = in_c;
         g->rejected = 0;
+        g->agree    = 0;
         *out_c      = in_c;
         return SENSOR_MATH_EGT_ACCEPT;
     }
@@ -256,6 +262,7 @@ sensor_math_egt_verdict_t sensor_math_egt_gate(sensor_math_egt_gate_t *g, float 
     if (fabsf(in_c - g->good_c) <= allow || g->agree >= SENSOR_MATH_EGT_SETTLE_SAMPLES) {
         g->good_c   = in_c;
         g->rejected = 0;
+        g->agree    = 0;
         *out_c      = in_c;
         return SENSOR_MATH_EGT_ACCEPT;
     }
