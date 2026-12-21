@@ -169,6 +169,76 @@ static void test_lowpass(void)
     CHECK(NEAR(y, 1.0 - exp(-1.0), 1e-3), "one tau: %.4f", y);
 }
 
+/* Feed n samples of value v, 100 ms apart; returns the last verdict and output. */
+static sensor_math_egt_verdict_t gate_feed(sensor_math_egt_gate_t *g, float v, int n, float *out)
+{
+    sensor_math_egt_verdict_t r = SENSOR_MATH_EGT_IMPLAUSIBLE;
+    for (int i = 0; i < n; i++) {
+        r = sensor_math_egt_gate(g, v, 100.0f, out);
+    }
+    return r;
+}
+
+static void test_egt_gate(void)
+{
+    sensor_math_egt_gate_t g;
+    float                  out = 0.0f;
+
+    /* First sample is trusted; a real climb at 300 C/s passes untouched. */
+    sensor_math_egt_gate_reset(&g);
+    CHECK(sensor_math_egt_gate(&g, 300.0f, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT && out == 300.0f,
+          "first sample");
+    for (int i = 1; i <= 10; i++) {
+        float v = 300.0f + 30.0f * (float)i;
+        CHECK(sensor_math_egt_gate(&g, v, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT && out == v,
+              "climb step %d", i);
+    }
+
+    /* A single spike (wet connector) is held over, and the next sane sample carries on. */
+    sensor_math_egt_gate_reset(&g);
+    gate_feed(&g, 450.0f, 5, &out);
+    CHECK(sensor_math_egt_gate(&g, 1180.0f, 100.0f, &out) == SENSOR_MATH_EGT_HOLD && out == 450.0f,
+          "spike held at %.0f", out);
+    CHECK(sensor_math_egt_gate(&g, 452.0f, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT && out == 452.0f,
+          "back after spike");
+
+    /* Erratic readings: held for a second, then implausible, and they never settle. */
+    sensor_math_egt_gate_reset(&g);
+    gate_feed(&g, 450.0f, 5, &out);
+    static const float wild[] = {1100.0f, -20.0f, 900.0f, 30.0f, 1240.0f, 200.0f};
+    int holds = 0, implausible = 0;
+    for (int i = 0; i < 60; i++) {
+        sensor_math_egt_verdict_t v = sensor_math_egt_gate(&g, wild[i % 6], 100.0f, &out);
+        holds += v == SENSOR_MATH_EGT_HOLD;
+        implausible += v == SENSOR_MATH_EGT_IMPLAUSIBLE;
+        if (v == SENSOR_MATH_EGT_HOLD) {
+            CHECK(out == 450.0f, "held value %.0f", out);
+        }
+    }
+    CHECK(holds == 10 && implausible == 50, "erratic: %d holds, %d implausible", holds, implausible);
+
+    /* Once they settle for a second, the new level is taken up. */
+    CHECK(gate_feed(&g, 380.0f, 9, &out) == SENSOR_MATH_EGT_IMPLAUSIBLE, "not settled at 0.9 s");
+    CHECK(sensor_math_egt_gate(&g, 381.0f, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT && out == 381.0f,
+          "settled at 1 s");
+
+    /* A real step faster than the limit costs under a second of held needle, never invalid. */
+    sensor_math_egt_gate_reset(&g);
+    gate_feed(&g, 200.0f, 5, &out);
+    CHECK(gate_feed(&g, 700.0f, 9, &out) == SENSOR_MATH_EGT_HOLD && out == 200.0f, "step held");
+    CHECK(sensor_math_egt_gate(&g, 700.0f, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT && out == 700.0f,
+          "step taken up");
+
+    /* After a fault, the next readings must settle; with nothing accepted yet, they need not. */
+    sensor_math_egt_gate_distrust(&g);
+    CHECK(sensor_math_egt_gate(&g, 650.0f, 100.0f, &out) == SENSOR_MATH_EGT_IMPLAUSIBLE,
+          "distrusted gate refuses");
+    sensor_math_egt_gate_reset(&g);
+    sensor_math_egt_gate_distrust(&g);
+    CHECK(sensor_math_egt_gate(&g, 25.0f, 100.0f, &out) == SENSOR_MATH_EGT_ACCEPT,
+          "fault before any reading costs nothing");
+}
+
 static void test_units(void)
 {
     float v;
@@ -241,6 +311,7 @@ int main(void)
         {"map_transfer",                test_map_transfer},
         {"map_open_threshold",          test_map_open_threshold},
         {"lowpass",                     test_lowpass},
+        {"egt_gate",                    test_egt_gate},
         {"units",                       test_units},
     };
 

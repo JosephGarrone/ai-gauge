@@ -241,6 +241,7 @@ Required:
 | Thermocouple open circuit | AIN3 above 60mV (R18 pulls it to saturation) | Channel invalid; readout shows dashes |
 | Cold-junction sensor missing | No TMP1075 at 0x4F, nor any address 0x48–0x4E with die ID 0x7500 | `egt` invalid; `boost` unaffected |
 | Reading out of plausible range | Range check against the channel limits | Channel invalid; logged |
+| EGT jumps no exhaust can make (water on the probe or harness at a crossing) | Raw sample more than 400 °C/s × elapsed + 5 °C from the last accepted one ([ADR 0023](adr/0023-egt-plausibility-gate.md)) | Last good value held up to 1 s; then `egt` invalid, "EGT erratic (wet probe?)", logged. Back once 10 samples (1 s) in a row agree. A real step faster than that holds the needle under a second. Count in `/api/sensors` `egt_rejected` |
 | I2C bus error | Transaction returns an error | Retry with backoff; mark invalid after N failures |
 
 A channel marked invalid parks its needle at minimum and shows dashes. Displaying a stale or

@@ -64,7 +64,7 @@ Served on port 80, at most four concurrent connections.
 | `OPTIONS` | `/api/config/<id>` | CORS preflight, answered for loopback origins only (below) |
 | `POST` | `/api/wifi` | Form-encoded `ssid` and `password`; used by the setup page |
 | `POST` | `/api/ota` | Raw application image as the body, `application/octet-stream` with a `Content-Length`; see [OTA](#ota) |
-| `GET` | `/api/sensors` | Sensor board state: per-input raw ADC code, pin voltage, reads/s and count; channel values; MAP volts at the connector (`map_v`), the reference boost is taken against (`zero_kpa`) and where it came from (`zero_src`: `display` for the beacon's `baro`, `auto`, `stored`); faults; last I2C bus scan |
+| `GET` | `/api/sensors` | Sensor board state: per-input raw ADC code, pin voltage, reads/s and count; channel values; MAP volts at the connector (`map_v`), the reference boost is taken against (`zero_kpa`) and where it came from (`zero_src`: `display` for the beacon's `baro`, `auto`, `stored`); faults; EGT samples the plausibility gate held or refused since startup (`egt_rejected`); last I2C bus scan |
 | `POST` | `/api/sensors/map-trim` | Form-encoded `scale` and `offset` (kPa): MAP reads `scale × MAP + offset` from now on, saved; only the MAP line and zero change. See [Trimming MAP](#the-obd-display-link) |
 | `GET` | `/api/settings` | Every setting on the gauge's settings pages, one flat JSON object; see [Settings](#settings) |
 | `POST` | `/api/settings` | Form-encoded, any subset of the same fields; all are checked before any changes, then applied and saved. See [Settings](#settings) |

@@ -101,6 +101,54 @@ float sensor_math_map_open_v(float v_lo, float p_lo, float v_hi, float p_hi, flo
  */
 float sensor_math_lowpass(float prev, float in, float dt_ms, float tau_ms);
 
+/**
+ * @brief EGT plausibility gate: rejects jumps no exhaust can make, such as a wet probe or harness.
+ *
+ * Runs on each raw EGT sample, before smoothing. A sample within the slew allowance of the last
+ * accepted one is accepted. One outside it is rejected and the last accepted value held, for at
+ * most SENSOR_MATH_EGT_HOLD_MS; past that the reading is implausible (the channel goes invalid).
+ * A new level is taken up once SENSOR_MATH_EGT_SETTLE_SAMPLES raw samples in a row agree with each
+ * other, so a real fast change costs about a second of held needle, and erratic readings never
+ * settle. The first sample after a reset (startup) is trusted, as before the gate; after an
+ * implausible spell, a probe fault or a gap it must settle first. Detail and reasoning: docs/sensor-frontend.md, ADR 0023.
+ */
+#define SENSOR_MATH_EGT_MAX_RATE_C_S   400.0f /**< Fastest believable change, C per second. */
+#define SENSOR_MATH_EGT_NOISE_C        5.0f   /**< Allowance on top of the rate, C. */
+#define SENSOR_MATH_EGT_HOLD_MS        1000.0f
+#define SENSOR_MATH_EGT_SETTLE_SAMPLES 10
+
+typedef enum {
+    SENSOR_MATH_EGT_ACCEPT,      /**< Output is this sample. */
+    SENSOR_MATH_EGT_HOLD,        /**< Sample rejected; output is the last accepted value. */
+    SENSOR_MATH_EGT_IMPLAUSIBLE, /**< Rejected for too long, or not yet settled: show invalid. */
+} sensor_math_egt_verdict_t;
+
+typedef struct {
+    bool  locked;     /**< good_c holds an accepted value. */
+    bool  suspect;    /**< Came out of an implausible spell: must settle before locking. */
+    float good_c;     /**< Last accepted sample. */
+    float last_raw_c; /**< Previous raw sample, accepted or not. */
+    bool  have_raw;
+    int   rejected;   /**< Samples rejected since good_c. */
+    int   agree;      /**< Raw samples in a row that agree with the one before. */
+} sensor_math_egt_gate_t;
+
+/** Forget everything; the next sample is trusted. A zeroed gate is the same. */
+void sensor_math_egt_gate_reset(sensor_math_egt_gate_t *g);
+
+/**
+ * Drop the accepted value and require the next readings to settle before any is shown. A gate that
+ * has accepted nothing since its reset is left alone, so a probe fault at startup costs nothing.
+ */
+void sensor_math_egt_gate_distrust(sensor_math_egt_gate_t *g);
+
+/**
+ * @brief Judge one raw EGT sample taken @p dt_ms after the previous one.
+ * @param out_c Set to the value to show for ACCEPT and HOLD; untouched for IMPLAUSIBLE.
+ */
+sensor_math_egt_verdict_t sensor_math_egt_gate(sensor_math_egt_gate_t *g, float in_c, float dt_ms,
+                                               float *out_c);
+
 /** The native unit a quantity is published in. */
 typedef enum {
     SENSOR_MATH_QTY_PRESSURE_KPA, /**< Native kPa; converts to psi, bar, kpa, inhg. */

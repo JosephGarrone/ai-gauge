@@ -137,6 +137,7 @@ typedef struct {
     bool     baro_ref;     /**< zero_kpa is the OBD Display's barometric pressure (sensor_hub_set_baro()). */
     const char *boost_fault; /**< Why boost is invalid, or NULL. Static string. */
     const char *egt_fault;   /**< Why EGT is invalid, or NULL. Static string. */
+    uint32_t egt_rejected; /**< EGT samples the plausibility gate held or refused, since startup. */
     uint32_t i2c_errors;   /**< Failed transactions since startup. */
     uint32_t samples;      /**< MAP conversions since startup. */
 

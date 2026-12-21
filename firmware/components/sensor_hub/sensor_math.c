@@ -213,6 +213,63 @@ float sensor_math_lowpass(float prev, float in, float dt_ms, float tau_ms)
     return prev + (in - prev) * alpha;
 }
 
+void sensor_math_egt_gate_reset(sensor_math_egt_gate_t *g)
+{
+    *g = (sensor_math_egt_gate_t){0};
+}
+
+void sensor_math_egt_gate_distrust(sensor_math_egt_gate_t *g)
+{
+    if (g->locked || g->suspect) {
+        *g = (sensor_math_egt_gate_t){.suspect = true};
+    }
+}
+
+sensor_math_egt_verdict_t sensor_math_egt_gate(sensor_math_egt_gate_t *g, float in_c, float dt_ms,
+                                               float *out_c)
+{
+    const float step = SENSOR_MATH_EGT_MAX_RATE_C_S * dt_ms / 1000.0f;
+
+    /* Do this sample and the one before agree? Counts towards taking up a new level. */
+    if (g->have_raw && fabsf(in_c - g->last_raw_c) <= step + SENSOR_MATH_EGT_NOISE_C) {
+        g->agree++;
+    } else {
+        g->agree = 1;
+    }
+    g->last_raw_c = in_c;
+    g->have_raw   = true;
+
+    if (!g->locked) {
+        if (g->suspect && g->agree < SENSOR_MATH_EGT_SETTLE_SAMPLES) {
+            return SENSOR_MATH_EGT_IMPLAUSIBLE;
+        }
+        g->locked   = true;
+        g->suspect  = false;
+        g->good_c   = in_c;
+        g->rejected = 0;
+        *out_c      = in_c;
+        return SENSOR_MATH_EGT_ACCEPT;
+    }
+
+    /* The allowance grows with the time since the last accepted sample, which a held value is. */
+    float allow = step * (float)(g->rejected + 1) + SENSOR_MATH_EGT_NOISE_C;
+    if (fabsf(in_c - g->good_c) <= allow || g->agree >= SENSOR_MATH_EGT_SETTLE_SAMPLES) {
+        g->good_c   = in_c;
+        g->rejected = 0;
+        *out_c      = in_c;
+        return SENSOR_MATH_EGT_ACCEPT;
+    }
+
+    g->rejected++;
+    if ((float)g->rejected * dt_ms <= SENSOR_MATH_EGT_HOLD_MS) {
+        *out_c = g->good_c;
+        return SENSOR_MATH_EGT_HOLD;
+    }
+    g->locked  = false;
+    g->suspect = true;
+    return SENSOR_MATH_EGT_IMPLAUSIBLE;
+}
+
 /* Case-insensitive compare, skipping a leading UTF-8 degree sign on the unit. */
 static bool unit_is(const char *unit, const char *want)
 {

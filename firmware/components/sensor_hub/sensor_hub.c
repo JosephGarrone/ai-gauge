@@ -373,6 +373,9 @@ typedef struct {
     bool  auto_zero_done;
     bool  egt_seen;
     float egt_c;
+    sensor_math_egt_gate_t egt_gate;
+    uint32_t egt_rejected;
+    int64_t  egt_at_us; /* last good conversion */
     bool  cj_valid;
     float cj_c;
     int64_t cj_us;
@@ -658,6 +661,8 @@ static void sample_ignition(task_state_t *t, sensor_hub_snapshot_t *snap,
     snap->ch[SENSOR_HUB_CH_IGNITION] = (sensor_hub_reading_t){t->ignition_v, true, now};
 }
 
+static const char k_egt_erratic[] = "EGT erratic (wet probe?)";
+
 static void sample_egt(task_state_t *t, sensor_hub_snapshot_t *snap, const sensor_hub_cal_t *cal,
                        int64_t now)
 {
@@ -667,6 +672,13 @@ static void sample_egt(task_state_t *t, sensor_hub_snapshot_t *snap, const senso
     if (err != ESP_OK) {
         return;
     }
+
+    /* After a gap (the ADC was lost) the last value says nothing about this one. */
+    if (t->egt_at_us != 0 && now - t->egt_at_us > STALE_SLOW_US) {
+        sensor_math_egt_gate_distrust(&t->egt_gate);
+        t->egt_seen = false;
+    }
+    t->egt_at_us = now;
 
     float tc_v   = sensor_math_ads1115_volts(counts, 0.256f);
     snap->tc_uv  = tc_v * 1e6f;
@@ -687,6 +699,26 @@ static void sample_egt(task_state_t *t, sensor_hub_snapshot_t *snap, const senso
             fault = "EGT out of range";
         }
     }
+
+    if (fault != NULL) {
+        /* A wet harness flickers between faults and garbage: what follows a fault must settle. */
+        sensor_math_egt_gate_distrust(&t->egt_gate);
+    } else {
+        /* A wet probe or connector (a water crossing) makes jumps no exhaust can: hold, then drop. */
+        sensor_math_egt_verdict_t v = sensor_math_egt_gate(&t->egt_gate, egt, TICK_MS * SLOT_COUNT,
+                                                           &egt);
+        if (v != SENSOR_MATH_EGT_ACCEPT) {
+            t->egt_rejected++;
+        }
+        if (v == SENSOR_MATH_EGT_IMPLAUSIBLE) {
+            if (snap->egt_fault != k_egt_erratic) {
+                ESP_LOGW(TAG, "EGT erratic (%.0f C), channel invalid until it settles",
+                         (double)t->egt_gate.last_raw_c);
+            }
+            fault = k_egt_erratic;
+        }
+    }
+    snap->egt_rejected = t->egt_rejected;
 
     snap->egt_fault = fault;
     if (fault != NULL) {
