@@ -402,6 +402,10 @@ and the boot log's largest DMA block against the last figures in [performance.md
   initialise does. Verified: a build whose WiFi could not initialise logged
   `not confirming this image: networking failed to start`. Before this, a build that lost WiFi
   confirmed itself 15s later and could only be recovered over USB.
+- **The same goes for the HTTP server**, which takes the updates and can fail on its own, short of
+  memory, with WiFi up. `app_main` tries it again every 3 s, up to 5 times (`net_svc_ensure_http()`),
+  and leaves the image unconfirmed (`not confirming this image: the HTTP server failed to start`)
+  if it never starts. Not seen on a board.
 - **A failed start is retried** (2026-12-07): `app_main` calls `net_svc_start()` again every 3 s,
   up to 20 times, once the splash has handed over; each call repeats only the steps that failed
   (`esp_wifi_init()` frees what it took when it fails). Before this one failed start, usually

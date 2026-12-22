@@ -1343,12 +1343,21 @@ static esp_err_t editor_get(httpd_req_t *req)
 
 /* -------------------------------------------------------------------- lifecycle ---- */
 
+/* Started, with every route, at least once since boot. */
+static bool s_started_once;
+
+esp_err_t net_svc_ensure_http(void)
+{
+    return s_started_once ? ESP_OK : net_svc_http_start();
+}
+
 esp_err_t net_svc_http_start(void)
 {
     if (s_server != NULL) {
         return ESP_OK;
     }
 
+    esp_err_t      err;
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.uri_match_fn   = httpd_uri_match_wildcard; /* wildcard config routes */
     cfg.max_uri_handlers = 21; /* the routes below, plus one spare */
@@ -1390,10 +1399,16 @@ esp_err_t net_svc_http_start(void)
     };
 
     for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
-        ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_server, &routes[i]), TAG,
-                            "register %s", routes[i].uri);
+        err = httpd_register_uri_handler(s_server, &routes[i]);
+        if (err != ESP_OK) {
+            /* Without all its routes the server may lack /api/ota: stopped, so a retry starts over. */
+            ESP_LOGE(TAG, "register %s: %s", routes[i].uri, esp_err_to_name(err));
+            net_svc_http_stop();
+            return err;
+        }
     }
 
+    s_started_once = true;
     ESP_LOGI(TAG, "HTTP server listening on port %d", cfg.server_port);
     return ESP_OK;
 }

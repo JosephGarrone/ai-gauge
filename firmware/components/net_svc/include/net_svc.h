@@ -160,6 +160,15 @@ bool net_svc_form_field(const char *body, const char *name, char *out, size_t ou
  */
 esp_err_t net_svc_start(const net_svc_callbacks_t *callbacks);
 
+/**
+ * @brief Start the HTTP server if net_svc_start() could not.
+ *
+ * net_svc_start() carries on without the server, so its result does not say whether the server
+ * runs. ESP_OK once it has started since boot, also if networking was switched off again since. An
+ * image for which this fails cannot take another update over WiFi, so it must not confirm itself.
+ */
+esp_err_t net_svc_ensure_http(void);
+
 /** @brief Stop networking and release the radio. */
 esp_err_t net_svc_stop(void);
 

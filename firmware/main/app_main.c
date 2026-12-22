@@ -61,6 +61,7 @@ static const char *TAG = "app_main";
  */
 #define NET_START_RETRY_MS  3000
 #define NET_START_RETRIES   20
+#define HTTP_START_RETRIES  5
 /* Longest the boot splash waits for the rear board's first ADC conversion (see app_main()). */
 #define FIRST_READING_MAX_MS 1000
 
@@ -1400,17 +1401,28 @@ void app_main(void)
                  net_ok ? "started" : "failed");
     }
 
+    /* The HTTP server can fail on its own, short of memory for its task, with WiFi up without it. */
+    bool http_ok = net_ok && net_svc_ensure_http() == ESP_OK;
+    for (int i = 1; net_ok && !http_ok && i <= HTTP_START_RETRIES; i++) {
+        vTaskDelay(pdMS_TO_TICKS(NET_START_RETRY_MS));
+        http_ok = net_svc_ensure_http() == ESP_OK;
+        ESP_LOGW(TAG, "HTTP server start, retry %d of %d: %s", i, HTTP_START_RETRIES,
+                 http_ok ? "started" : "failed");
+    }
+
     /* Last thing at startup: arm the delayed confirmation (see ota_confirm_timer_cb). */
     const esp_timer_create_args_t confirm_args = {.callback = ota_confirm_timer_cb, .name = "ota_confirm"};
     esp_timer_handle_t            confirm_timer = NULL;
     /*
-     * An image whose networking failed to start, retries included, cannot be updated remotely,
-     * so it must not confirm itself: leaving it unconfirmed lets the bootloader return to the previous
+     * An image whose networking or HTTP server failed to start, retries included, cannot be
+     * updated remotely, so it must not confirm itself: leaving it unconfirmed lets the bootloader return to the previous
      * image after the next reset. A missing WiFi network does not count as a failure --
      * net_svc_start() only fails when the stack itself cannot initialise.
      */
     if (!net_ok) {
         ESP_LOGW(TAG, "not confirming this image: networking failed to start");
+    } else if (!http_ok) {
+        ESP_LOGW(TAG, "not confirming this image: the HTTP server failed to start");
     } else if (esp_timer_create(&confirm_args, &confirm_timer) == ESP_OK) {
         esp_timer_start_once(confirm_timer, (uint64_t)OTA_CONFIRM_AFTER_MS * 1000);
     }
