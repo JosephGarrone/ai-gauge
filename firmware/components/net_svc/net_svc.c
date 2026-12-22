@@ -61,7 +61,7 @@ static struct {
 
     /* Credentials awaiting proof that they work, so a typo cannot overwrite a good one. */
     char pending_ssid[NET_SVC_SSID_LEN];
-    char pending_pass[64];
+    char pending_pass[NET_SVC_PASS_LEN];
     bool have_pending;
 } s = {
     .status_lock = portMUX_INITIALIZER_UNLOCKED,
@@ -139,11 +139,11 @@ static esp_err_t store_credentials(const char *ssid, const char *pass)
 bool net_svc_has_credentials(void)
 {
     char ssid[NET_SVC_SSID_LEN] = {0};
-    char pass[64]               = {0};
+    char pass[NET_SVC_PASS_LEN] = {0};
     return load_credentials(ssid, sizeof(ssid), pass, sizeof(pass));
 }
 
-static void start_ap_mode(void);
+static esp_err_t start_ap_mode(void);
 
 esp_err_t net_svc_forget_credentials(void)
 {
@@ -168,9 +168,7 @@ esp_err_t net_svc_forget_credentials(void)
     esp_timer_stop(s.retry_timer);
     esp_wifi_disconnect();
     esp_wifi_stop();
-    start_ap_mode();
-
-    return ESP_OK;
+    return start_ap_mode();
 }
 
 /* ------------------------------------------------------------------ connection ----- */
@@ -313,7 +311,7 @@ static void start_mdns(void)
     ESP_LOGI(TAG, "mDNS: %s.local", s.status.hostname);
 }
 
-static void start_ap_mode(void)
+static esp_err_t start_ap_mode(void)
 {
     wifi_config_t ap = {0};
     snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "%s", AP_SSID_PREFIX);
@@ -329,7 +327,7 @@ static void start_ap_mode(void)
 
     esp_wifi_set_mode(WIFI_MODE_AP);
     esp_wifi_set_config(WIFI_IF_AP, &ap);
-    esp_wifi_start();
+    ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "setup network");
 
     STATUS_LOCK();
     s.status.state = NET_SVC_AP_MODE;
@@ -339,13 +337,17 @@ static void start_ap_mode(void)
 
     ESP_LOGW(TAG, "no working credentials: setup network '%s' is up at %s",
              AP_SSID_PREFIX, s.status.ip);
+    return ESP_OK;
 }
 
 static esp_err_t start_sta_mode(const char *ssid, const char *pass)
 {
     wifi_config_t sta = {0};
-    snprintf((char *)sta.sta.ssid, sizeof(sta.sta.ssid), "%s", ssid);
-    snprintf((char *)sta.sta.password, sizeof(sta.sta.password), "%s", pass ? pass : "");
+    /* Both fields may be filled completely, with no terminator: a 32-byte SSID, a 64-digit raw key. */
+    memcpy(sta.sta.ssid, ssid, strnlen(ssid, sizeof(sta.sta.ssid)));
+    if (pass != NULL) {
+        memcpy(sta.sta.password, pass, strnlen(pass, sizeof(sta.sta.password)));
+    }
 
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "set_mode");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &sta), TAG, "set_config");
@@ -364,14 +366,20 @@ esp_err_t net_svc_set_credentials(const char *ssid, const char *password)
 {
     ESP_RETURN_ON_FALSE(ssid && ssid[0] != '\0', ESP_ERR_INVALID_ARG, TAG, "empty ssid");
 
+    /*
+     * Leave the old network first. Its disconnect event must not find the new credentials pending, or
+     * the handler takes it for their failure, drops them and brings the setup network up. It arms the
+     * retry instead, hence the timer is stopped after.
+     */
+    s.have_pending = false;
+    esp_wifi_disconnect();
+    esp_wifi_stop();
+    esp_timer_stop(s.retry_timer);
+
     snprintf(s.pending_ssid, sizeof(s.pending_ssid), "%s", ssid);
     snprintf(s.pending_pass, sizeof(s.pending_pass), "%s", password ? password : "");
     s.have_pending   = true;
     s.retry_delay_ms = 0;
-
-    esp_timer_stop(s.retry_timer);
-    esp_wifi_disconnect();
-    esp_wifi_stop();
 
     return start_sta_mode(s.pending_ssid, s.pending_pass);
 }
@@ -476,12 +484,12 @@ esp_err_t net_svc_start(const net_svc_callbacks_t *callbacks)
     }
 
     char ssid[NET_SVC_SSID_LEN] = {0};
-    char pass[64]               = {0};
+    char pass[NET_SVC_PASS_LEN] = {0};
 
     if (load_credentials(ssid, sizeof(ssid), pass, sizeof(pass))) {
         START_STEP(start_sta_mode(ssid, pass), "sta mode");
     } else {
-        start_ap_mode();
+        START_STEP(start_ap_mode(), "ap mode");
     }
 
     start_mdns();

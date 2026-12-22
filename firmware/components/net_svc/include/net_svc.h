@@ -24,6 +24,7 @@ extern "C" {
 
 #define NET_SVC_SSID_LEN 33
 #define NET_SVC_IP_LEN   16
+#define NET_SVC_PASS_LEN 65 /**< A passphrase is up to 63 characters; a raw key is 64 hex digits. */
 
 typedef enum {
     NET_SVC_DISABLED = 0, /**< Switched off by the user. */

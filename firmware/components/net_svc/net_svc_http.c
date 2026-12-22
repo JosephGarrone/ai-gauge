@@ -442,7 +442,7 @@ static esp_err_t wifi_post(httpd_req_t *req)
     }
 
     char ssid[NET_SVC_SSID_LEN] = {0};
-    char pass[64]               = {0};
+    char pass[NET_SVC_PASS_LEN] = {0};
 
     bool have_ssid = net_svc_form_field(body, "ssid", ssid, sizeof(ssid));
     net_svc_form_field(body, "password", pass, sizeof(pass));
