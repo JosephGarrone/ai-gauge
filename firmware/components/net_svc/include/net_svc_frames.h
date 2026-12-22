@@ -1,6 +1,7 @@
 /**
  * @file net_svc_frames.h
- * @brief Parsing the UDP frames the gauge receives: telemetry and the OBD Display's beacon.
+ * @brief Parsing the UDP frames the gauge receives: telemetry and the OBD Display's beacon, and
+ *        making a string safe for the ones it sends.
  *
  * Pure C with no ESP-IDF dependency, so tools/host-tests can run it against the exact frames the
  * display sends. The formats are normative in docs/networking.md ("Telemetry ingest", "The OBD
@@ -43,6 +44,13 @@ void net_svc_frame_parse_beacon(const char *json, net_svc_link_beacon_t *out);
 
 /** @brief Read a telemetry frame, `{"ch":"boost","v":1.23}`. False if it is malformed. */
 bool net_svc_frame_parse_telemetry(const char *json, char *channel, size_t channel_len, float *value);
+
+/**
+ * @brief Copy @p src for use as a JSON string value, dropping '"', '\' and any byte outside printable
+ * ASCII. A face's channel and unit are cut to a byte length, which can split a UTF-8 character, and
+ * the display cannot decode a string that ends in half of one.
+ */
+void net_svc_json_safe(char *dst, size_t len, const char *src);
 
 #ifdef __cplusplus
 }

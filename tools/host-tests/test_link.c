@@ -113,6 +113,8 @@ static void test_telemetry(void)
     CHECK(net_svc_frame_parse_telemetry("{\"ch\":\"engine.coolant_temp\",\"v\":88.5}", ch, sizeof(ch), &v));
     CHECK(strcmp(ch, "engine.coolant_temp") == 0 && fabsf(v - 88.5f) < 1e-4f);
     CHECK(!net_svc_frame_parse_telemetry("{\"ch\":\"boost\",\"v\":inf}", ch, sizeof(ch), &v));
+    /* Finite as a double, infinite as the float the gauge keeps. */
+    CHECK(!net_svc_frame_parse_telemetry("{\"ch\":\"boost\",\"v\":1e39}", ch, sizeof(ch), &v));
     CHECK(!net_svc_frame_parse_telemetry("{\"ch\":\"\",\"v\":1}", ch, sizeof(ch), &v));
     CHECK(!net_svc_frame_parse_telemetry("{\"v\":1}", ch, sizeof(ch), &v));
     /* A beacon is not telemetry: it carries no "ch". */
@@ -196,10 +198,28 @@ static void test_brightness(void)
     CHECK(app_settings_dim_map_level(&k_map, NAN) == 15);
 }
 
+static void test_json_safe(void)
+{
+    char out[16];
+    net_svc_json_safe(out, sizeof(out), "psi");
+    CHECK(strcmp(out, "psi") == 0);
+    /* Dropped, as docs/networking.md says: non-ASCII (the degree sign), quotes, controls, DEL. */
+    net_svc_json_safe(out, sizeof(out), "\xC2\xB0" "C");
+    CHECK(strcmp(out, "C") == 0);
+    net_svc_json_safe(out, sizeof(out), "a\"b\\c\n\x7F" "d");
+    CHECK(strcmp(out, "abcd") == 0);
+    /* A name cut through a UTF-8 character leaves half of one, which must not go out. */
+    net_svc_json_safe(out, sizeof(out), "oil\xC2");
+    CHECK(strcmp(out, "oil") == 0);
+    net_svc_json_safe(out, 4, "boost");
+    CHECK(strcmp(out, "boo") == 0);
+}
+
 int main(void)
 {
     test_beacons();
     test_telemetry();
+    test_json_safe();
     test_brightness();
     if (s_failures != 0) {
         printf("%d failure(s)\n", s_failures);

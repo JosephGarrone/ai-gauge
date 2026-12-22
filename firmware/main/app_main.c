@@ -677,18 +677,6 @@ static bool link_latest(net_svc_link_beacon_t *out)
     return fresh;
 }
 
-/* Copies a string for a JSON value, dropping anything that would need escaping. */
-static void json_safe(char *dst, size_t len, const char *src)
-{
-    size_t i = 0;
-    for (; *src != '\0' && i + 1 < len; src++) {
-        if (*src >= 0x20 && *src != '"' && *src != '\\') {
-            dst[i++] = *src;
-        }
-    }
-    dst[i] = '\0';
-}
-
 /* The gauge's own sensor channels, in their native units (sensor_hub.h), for the display to log. */
 static const char *const k_link_channels[] = {"boost", "map", "egt", "ignition", "sensor_supply",
                                               "cold_junction"};
@@ -732,9 +720,9 @@ static void link_timer_cb(lv_timer_t *t)
 {
     (void)t;
     char face[GAUGE_CONFIG_MAX_ID_LEN], want[GAUGE_CONFIG_MAX_ID_LEN], unit[GAUGE_CONFIG_MAX_UNIT_LEN];
-    json_safe(face, sizeof(face), s_active_id);
-    json_safe(want, sizeof(want), s_active_cfg->source.channel);
-    json_safe(unit, sizeof(unit), s_active_cfg->source.unit);
+    net_svc_json_safe(face, sizeof(face), s_active_id);
+    net_svc_json_safe(want, sizeof(want), s_active_cfg->source.channel);
+    net_svc_json_safe(unit, sizeof(unit), s_active_cfg->source.unit);
 
     taskENTER_CRITICAL(&s_link.lock);
     memcpy(s_link.face, face, sizeof(face));

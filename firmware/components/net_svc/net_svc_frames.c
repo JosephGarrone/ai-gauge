@@ -149,11 +149,28 @@ bool net_svc_frame_parse_telemetry(const char *json, char *channel, size_t chann
 
     char  *end = NULL;
     double d   = strtod(v + 1, &end);
-    /* strtod() accepts "nan" and "inf", which JSON does not and no gauge can show. */
-    if (end == v + 1 || !isfinite(d)) {
+    /*
+     * strtod() accepts "nan" and "inf", which JSON does not and no gauge can show. Judged as the float
+     * it becomes: 1e39 is a finite double but an infinite float.
+     */
+    float f = (float)d;
+    if (end == v + 1 || !isfinite(f)) {
         return false;
     }
 
-    *value = (float)d;
+    *value = f;
     return true;
+}
+
+void net_svc_json_safe(char *dst, size_t len, const char *src)
+{
+    size_t i = 0;
+    for (; *src != '\0' && i + 1 < len; src++) {
+        /* Plain char is unsigned on Xtensa and signed on most hosts, so compare as unsigned. */
+        unsigned char c = (unsigned char)*src;
+        if (c >= 0x20 && c < 0x7F && c != '"' && c != '\\') {
+            dst[i++] = (char)c;
+        }
+    }
+    dst[i] = '\0';
 }

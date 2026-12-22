@@ -112,7 +112,7 @@ since its controls would show the old values. Code: `firmware/main/settings_api.
 | `boost_tau_ms`, `egt_tau_ms` | smoothing, ms | Calibrate |
 | `egt_offset_c` | °C | Calibrate |
 | `map_div`, `supply_div`, `ignition_div` | divider ratios | Calibrate |
-| `face` | a stored face's id: show it | Faces (swipe) |
+| `face` | a stored face's id: show it. A stored face that will not load answers `{"ok":false,"message":...}` with the rest applied | Faces (swipe) |
 | `reading` | a channel a stored face reads: show the face last used for it | Faces |
 | `faces` | GET only: `[{"id","channel"}]`, the stored faces | |
 | `zero_boost` | POST only, `1`: *Zero boost now*, after the rest. A refusal answers `{"ok":false,"message":...}` with the rest applied | Sensors |

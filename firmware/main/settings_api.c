@@ -86,18 +86,6 @@ void settings_api_init(const settings_api_hooks_t *hooks)
 
 /* ------------------------------------------------------------------ reading ------- */
 
-/* Copies a string for a JSON value, dropping anything that would need escaping. */
-static void json_safe(char *dst, size_t len, const char *src)
-{
-    size_t i = 0;
-    for (; *src != '\0' && i + 1 < len; src++) {
-        if (*src >= 0x20 && *src != '"' && *src != '\\') {
-            dst[i++] = *src;
-        }
-    }
-    dst[i] = '\0';
-}
-
 typedef struct {
     char *buf;
     size_t len, used;
@@ -149,8 +137,8 @@ size_t settings_api_get(char *buf, size_t len)
     faces_t *faces = faces_load();
     char     face[GAUGE_CONFIG_MAX_ID_LEN] = "", reading[GAUGE_CONFIG_MAX_ID_LEN] = "";
     if (bsp_display_lock(-1) == ESP_OK) {
-        json_safe(face, sizeof(face), s_hooks.active_face());
-        json_safe(reading, sizeof(reading), s_hooks.active_channel());
+        net_svc_json_safe(face, sizeof(face), s_hooks.active_face());
+        net_svc_json_safe(reading, sizeof(reading), s_hooks.active_channel());
         bsp_display_unlock();
     }
 
@@ -181,8 +169,8 @@ size_t settings_api_get(char *buf, size_t len)
     put(&o, ",\"face\":\"%s\",\"reading\":\"%s\",\"faces\":[", face, reading);
     for (int i = 0; faces != NULL && i < faces->ids.count; i++) {
         char id[GAUGE_CONFIG_MAX_ID_LEN], ch[GAUGE_CONFIG_MAX_ID_LEN];
-        json_safe(id, sizeof(id), faces->ids.ids[i]);
-        json_safe(ch, sizeof(ch), faces->channels[i]);
+        net_svc_json_safe(id, sizeof(id), faces->ids.ids[i]);
+        net_svc_json_safe(ch, sizeof(ch), faces->channels[i]);
         put(&o, "%s{\"id\":\"%s\",\"channel\":\"%s\"}", i > 0 ? "," : "", id, ch);
     }
     put(&o, "]}");
@@ -355,11 +343,23 @@ esp_err_t settings_api_set(const char *form, char *msg, size_t msg_len)
         snprintf(msg, msg_len, "out of memory");
         return ESP_ERR_NO_MEM;
     }
+
+    /*
+     * Locked from the read of the current settings on: every field is written back, so a change made on
+     * the gauge between the read and the lock would be undone.
+     */
+    if (bsp_display_lock(-1) != ESP_OK) {
+        free(st);
+        free(faces);
+        snprintf(msg, msg_len, "display busy");
+        return ESP_ERR_TIMEOUT;
+    }
     st->set = *app_settings_get();
     sensor_hub_get_cal(&st->cal);
     sensor_hub_cal_t cal_before = st->cal;
 
     if (!stage(form, st, faces, msg, msg_len)) {
+        bsp_display_unlock();
         ESP_LOGW(TAG, "refused: %s", msg);
         free(st);
         free(faces);
@@ -367,11 +367,6 @@ esp_err_t settings_api_set(const char *form, char *msg, size_t msg_len)
     }
     free(faces);
 
-    if (bsp_display_lock(-1) != ESP_OK) {
-        free(st);
-        snprintf(msg, msg_len, "display busy");
-        return ESP_ERR_TIMEOUT;
-    }
     app_settings_t before = *app_settings_get();
     const app_settings_t *n = &st->set;
     app_settings_set_brightness(n->brightness);
@@ -391,10 +386,14 @@ esp_err_t settings_api_set(const char *form, char *msg, size_t msg_len)
     if (memcmp(&st->cal, &cal_before, sizeof(cal_before)) != 0) {
         sensor_hub_set_cal(&st->cal);
     }
+    /* A stored face can still fail to load or build; the gauge then keeps the one it has. */
+    bool shown = true;
     if (st->face[0] != '\0') {
         s_hooks.select_face(st->face);
+        shown = strcmp(s_hooks.active_face(), st->face) == 0;
     } else if (st->reading[0] != '\0') {
         s_hooks.select_reading(st->reading);
+        shown = strcmp(s_hooks.active_channel(), st->reading) == 0;
     }
     app_ui_settings_changed(&before);
     bsp_display_unlock();
@@ -407,6 +406,10 @@ esp_err_t settings_api_set(const char *form, char *msg, size_t msg_len)
     snprintf(msg, msg_len, "Saved");
     if (st->zero_boost) {
         result = (sensor_hub_zero_boost(msg, msg_len) == ESP_OK) ? ESP_OK : ESP_FAIL;
+    }
+    if (!shown) {
+        result = ESP_FAIL;
+        snprintf(msg, msg_len, "That face could not be shown; keeping the current one");
     }
     ESP_LOGI(TAG, "settings changed over HTTP: %s", msg);
     free(st);
