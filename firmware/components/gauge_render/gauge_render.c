@@ -594,7 +594,8 @@ static bool label_at(const gauge_render_t *g, int32_t i, float *v, char *text, s
     if (step <= 0.0f) {
         return false;
     }
-    int32_t count = (int32_t)((c->source.max - c->source.min) / step);
+    /* The 0.001 keeps the last one: in float, 1.4 / 0.2 comes out just under 7. */
+    int32_t count = (int32_t)((c->source.max - c->source.min) / step + 0.001f);
     if (count > 100) {
         if (i == 0) {
             ESP_LOGW(TAG, "label step %.3f yields too many labels, skipping", (double)step);
@@ -610,6 +611,9 @@ static bool label_at(const gauge_render_t *g, int32_t i, float *v, char *text, s
         r = tick_outer_radius(g) - major_tick_reach(g) - lv_font_get_line_height(font);
     }
     *v = c->source.min + (float)i * step;
+    if (fabsf(*v) < step * 0.001f) {
+        *v = 0.0f; /* -0.7 + 7 x 0.1 is 6e-08, which "%g" would print as that */
+    }
     snprintf(text, len, c->face.labels.format, (double)*v);
     polar(g->cx, g->cy, (float)r, value_to_deg(g, *v), x, y);
     return true;
@@ -675,7 +679,7 @@ static void render_face(gauge_render_t *g, unsigned what, const lv_color_t *ink,
                                         : c->face.ticks.major_width_px;
 
             /* Guard against a step so small it would draw thousands of ticks. */
-            int32_t count = (int32_t)((max - min) / step);
+            int32_t count = (int32_t)((max - min) / step + 0.001f); /* as in label_at() */
             if (count > 400) {
                 ESP_LOGW(TAG, "tick step %.3f yields %" PRId32 " ticks, skipping",
                          (double)step, count);

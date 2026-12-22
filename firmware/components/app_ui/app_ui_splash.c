@@ -115,6 +115,8 @@ static void brightness_anim(int32_t from, int32_t to, uint32_t delay_ms, uint32_
 static void undimmed(lv_anim_t *a)
 {
     (void)a;
+    /* The engine-off screen may have come up under the splash, and it runs dimmer than the dial. */
+    app_ui_priv_apply_brightness();
     gauge_perf_report(TAG, "boot splash");
 }
 

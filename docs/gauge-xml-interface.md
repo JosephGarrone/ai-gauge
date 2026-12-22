@@ -445,7 +445,8 @@ point at distance d:  x = cx + d·sin(angle),  y = cy − d·cos(angle)
 ```
 widest     = largest width among bands drawn at R (radius 0 or R), or 0 with none
 tickRadius = ticks@radius if set, else R − widest − (6 if widest else 0)
-count      = floor((max − min) / every)      // skipped entirely if count > 400
+count      = floor((max − min) / every + 0.001)  // the 0.001 absorbs float rounding;
+                                             // skipped entirely if count > 400
 values     = min + i·every,  i = 0 … count   // starts at min, not at a multiple of `every`
 ```
 

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import {
     builtinTickPolygon, flattenPath, labelRadius, polygonSelfIntersects, simplifyToBudget, splitLoops,
-    stepCount, tickRadius, valueToDeg,
+    stepCount, stepValue, tickRadius, valueToDeg,
 } from '../js/geometry.js';
 import { parseGauge } from '../js/parse.js';
 import { CLASSIC_BOOST, shippedFaces } from './corpus.mjs';
@@ -38,6 +38,11 @@ test('tick circle and label radius', () => {
 test('step counts use float32 like the firmware', () => {
     const m = parseGauge('<gauge version="1" id="x"><source channel="c" min="0" max="1"/></gauge>').model;
     assert.equal(stepCount(m, Math.fround(0.1)), 10);
+    const scale = (min, max) => ({ source: { min: Math.fround(min), max: Math.fround(max) } });
+    assert.equal(stepCount(scale(0, 1.4), Math.fround(0.2)), 7, 'the tick at max is kept');
+    assert.equal(stepCount(scale(0, 2.1), Math.fround(0.3)), 7);
+    assert.equal(stepCount(scale(0, 1.39), Math.fround(0.2)), 6);
+    assert.equal(stepValue(scale(-0.7, 0.7), 7, Math.fround(0.1)), 0, 'zero is exactly zero');
 });
 
 test('self-intersection', () => {

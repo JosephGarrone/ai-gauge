@@ -46,14 +46,15 @@ export function tickRadius(m) {
     return scaleRadius(m) - widest - (widest ? 6 : 0);
 }
 
-/** `(int32_t)((max - min) / step)` in float32. */
+/** `(int32_t)((max - min) / step + 0.001f)` in float32: the 0.001 keeps the last one of 1.4 / 0.2. */
 export function stepCount(m, step) {
-    return Math.trunc(f32(f32(m.source.max - m.source.min) / f32(step)));
+    return Math.trunc(f32(f32(f32(m.source.max - m.source.min) / f32(step)) + f32(0.001)));
 }
 
-/** `min + (float)i * step` in float32. */
+/** `min + (float)i * step` in float32, with the rounding residue at zero dropped as label_at() does. */
 export function stepValue(m, i, step) {
-    return f32(m.source.min + f32(i * f32(step)));
+    const v = f32(m.source.min + f32(i * f32(step)));
+    return Math.abs(v) < f32(step) * 0.001 ? 0 : v;
 }
 
 /** The values a tick or label pass draws at, or [] when it is off or skipped for being too dense. */
