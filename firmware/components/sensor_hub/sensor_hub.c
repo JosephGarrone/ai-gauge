@@ -917,13 +917,19 @@ esp_err_t sensor_hub_save_cal(void)
     if (!s.cal_dirty) {
         return ESP_OK;
     }
+    /* Before the copy, so a change made on another task while this writes is still saved later. */
+    s.cal_dirty = false;
 
     sensor_hub_cal_t cal;
     sensor_hub_get_cal(&cal);
 
     nvs_handle_t h;
     esp_err_t    err = nvs_open(NVS_NAMESPACE, NVS_READWRITE, &h);
-    ESP_RETURN_ON_ERROR(err, TAG, "nvs_open");
+    if (err != ESP_OK) {
+        s.cal_dirty = true;
+        ESP_LOGE(TAG, "calibration not saved, nvs_open: %s", esp_err_to_name(err));
+        return err;
+    }
 
     err = nvs_set_u8(h, NVS_KEY_VER, CAL_VERSION);
     if (err == ESP_OK) {
@@ -935,9 +941,9 @@ esp_err_t sensor_hub_save_cal(void)
     nvs_close(h);
 
     if (err == ESP_OK) {
-        s.cal_dirty = false;
         ESP_LOGI(TAG, "calibration saved");
     } else {
+        s.cal_dirty = true;
         ESP_LOGE(TAG, "calibration save failed: %s", esp_err_to_name(err));
     }
     return err;

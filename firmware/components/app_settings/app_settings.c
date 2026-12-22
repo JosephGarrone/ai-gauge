@@ -349,10 +349,16 @@ esp_err_t app_settings_commit(void)
     if (!s_dirty) {
         return ESP_OK;
     }
+    /*
+     * Cleared before the values are read: POST /api/settings commits from the HTTP task without the
+     * display lock, and a change the UI makes meanwhile must stay marked for its own commit.
+     */
+    s_dirty = false;
 
     nvs_handle_t h;
     esp_err_t    err = nvs_open(NAMESPACE, NVS_READWRITE, &h);
     if (err != ESP_OK) {
+        s_dirty = true;
         ESP_LOGE(TAG, "nvs_open failed: %s", esp_err_to_name(err));
         return err;
     }
@@ -416,9 +422,9 @@ esp_err_t app_settings_commit(void)
     nvs_close(h);
 
     if (err == ESP_OK) {
-        s_dirty = false;
         ESP_LOGI(TAG, "settings saved");
     } else {
+        s_dirty = true;
         ESP_LOGE(TAG, "save failed: %s", esp_err_to_name(err));
     }
 
