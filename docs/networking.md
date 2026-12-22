@@ -234,14 +234,14 @@ with nothing configured on either side:
     display has had no reading for 10 s. At the wheel's brightest position it settles at 75.5 %
     and never reads above it; the BCM reports 0.0 for a moment at key-on before the real value.
   - `lights` is whether the headlamps are on (`true`/`false`), left out when unknown or stale.
-  - `night` is whether the dash itself is in its night (dimmed) illumination (`true`/`false`),
-    left out when unknown or stale: the BCM's own day/night decision, MS-CAN `0x340`
-    Illumination_Level_A (1024 is day, any other value a night level), which is what the cluster
-    follows. The BCM goes to night only with the exterior lamps on (the park lamps are enough) and
-    the light sensor reading dark, so with the auto-headlamps on in daylight `lights` is true and
-    `night` false. Without a fresh `0x340` the display sends the same rule worked out from the
-    lamps and the light sensor (lamps off is day; lamps on is night once the sensor has read dark
-    for 10 s), and leaves `night` out rather than send the headlamps as night.
+  - `night` is the display's day/night decision (`true`/`false`), left out when unknown or stale.
+    From MS-CAN `0x340` it is night only when the dash is in its night illumination
+    (Illumination_Level_A is not 1024) and the deeper stage has been reached, where the head unit
+    turns dark (Illumination_Level_B below 2047). The BCM needs the exterior lamps on and the light
+    sensor reading dark, so with the auto-headlamps on in daylight `lights` is true and `night`
+    false. Without a fresh `0x340` the display works it out from the lamps and the light sensor
+    (lamps off is day; lamps on is night once the sensor has read dark for 10 s), and leaves `night`
+    out rather than send the headlamps as night.
     [ADR 0022](adr/0022-brightness-follows-dash-day-night.md).
   - `baro` is the barometric pressure the display works boost out against, kPa absolute, one
     decimal: its `engine.barometric_pressure` (the PCM's broadcast on CAN `0x189`, or the fixed
