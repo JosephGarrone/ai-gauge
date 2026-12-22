@@ -379,10 +379,11 @@ esp_err_t gauge_store_save(const char *id, const char *xml, size_t len,
         return ESP_FAIL;
     }
 
-    size_t written = fwrite(xml, 1, len, f);
-    fclose(f);
+    /* fclose() writes out what is still buffered, so a full disk often shows up only there. */
+    bool written = (fwrite(xml, 1, len, f) == len);
+    written      = (fclose(f) == 0) && written;
 
-    if (written != len) {
+    if (!written) {
         unlink(tmp);
         set_err(err, err_len, "write failed (disk full?)");
         return ESP_FAIL;
