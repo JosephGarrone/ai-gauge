@@ -83,9 +83,9 @@ Longer strings are **silently truncated**. Enforce these limits in the editor:
 ### Formats
 
 `format` attributes are C `printf` formats and are handed a **double**. Allow only a single
-floating-point conversion with optional flags, width and precision: `%f`, `%g` or `%e`, for
+floating-point conversion with optional flags, width and precision (two digits each at most): `%f`, `%g` or `%e`, for
 example `%.1f`, `%.0f`, `%g`. Literal text around it is allowed, and `%%` prints a percent sign.
-Anything else (`%d`, `%s`, two conversions) is undefined behaviour on the device and must be
+Anything else (`%d`, `%s`, two conversions) is undefined behaviour or a crash on the device and must be
 rejected by the editor. The firmware enforces the same rule as a backstop: it ignores such a
 format, keeps the default and counts a warning, so a face uploaded by other means cannot crash it.
 
@@ -601,13 +601,13 @@ The existing face on the device is kept, and the upload fails with a reason.
 | No `<gauge>` root | `no <gauge> root element` |
 | `version` missing or not `1` | `missing or unsupported schema version` |
 | `id` missing, `<source>` missing, or `channel` / `min` / `max` missing | `missing required attribute` |
-| `max ≤ min` | `invalid value range (max must exceed min)` |
+| `max ≤ min`, or a span too large for a float | `invalid value range (max must exceed min)` |
 
 ### Forgiven, with one warning each
 
 | Condition | Result |
 |---|---|
-| Number outside its range (damping 0–1, sweep 1–360 or −360–−1, flash-hz 0–20, pixel sizes 0–4096, positions ±4096, arc glow 0–32) | Clamped |
+| Number outside its range (damping 0–1, sweep 1–360 or −360–−1, flash-hz 0–20, pixel sizes 0–900, positions ±4096, arc glow 0–32) | Clamped |
 | `arc@width` of 0 | Set to 1 |
 | Malformed colour | Default kept |
 | Band `from` / `to` outside the source range | Clamped |

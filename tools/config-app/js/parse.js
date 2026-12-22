@@ -183,7 +183,7 @@ class Reader {
         const v = attrFind(tag, name);
         if (v === null || v.length === 0) return null;
         const d = strtod(copyStr(v, 32));
-        return d === null || !Number.isFinite(d) ? null : f32(d);
+        return d === null || !Number.isFinite(f32(d)) ? null : f32(d);
     }
 
     bool(tag, name) {
@@ -229,7 +229,7 @@ class Reader {
         return v;
     }
 
-    /** attr_px(): a non-negative pixel size, clamped to 0..4096 and truncated to an integer. */
+    /** attr_px(): a non-negative pixel size, clamped to 0..900 and truncated to an integer. */
     px(tag, name, fallback, what) {
         const v = this.float(tag, name);
         return v === null ? fallback : Math.trunc(this.clamp(v, 0, LIMITS.px, `${what} ${name}`));
@@ -466,7 +466,9 @@ function parseSource(r, tag, m) {
     if (max === null) return ERRORS.MISSING_REQUIRED;
     m.source.max = max;
 
-    if (!(m.source.max > m.source.min)) return ERRORS.BAD_RANGE;
+    if (!(m.source.max > m.source.min) || !Number.isFinite(f32(m.source.max - m.source.min))) {
+        return ERRORS.BAD_RANGE;
+    }
 
     const damping = r.float(tag, 'damping');
     if (damping !== null) m.source.damping = r.clamp(damping, 0, 1, 'source damping');

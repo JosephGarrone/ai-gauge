@@ -5,7 +5,8 @@
  * the device; checkFormat() is how the editor refuses it.
  */
 
-const CONVERSION = /%([-+ #0]*)(\d*)(?:\.(\d*))?([fFeEgG])/y;
+/* Width and precision are two digits at most: a longer one would exhaust the device's memory. */
+const CONVERSION = /%([-+ #0]*)(\d{0,2})(?:\.(\d{0,2}))?([fFeEgG])/y;
 
 /**
  * Validate a format string.

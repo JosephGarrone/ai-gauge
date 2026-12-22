@@ -73,7 +73,7 @@ export const LIMITS = Object.freeze({
     shapePoints: 64,
     shapeCoord: 2047,
     shapeScale: 16, // stored units per px
-    px: 4096,
+    px: 900,
     coord: 4096,
     tickCount: 400,
     labelCount: 100,

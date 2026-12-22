@@ -67,6 +67,10 @@ export const CASES = {
     missingChannel: '<gauge version="1" id="x"><source min="0" max="1"/></gauge>',
     invertedRange: '<gauge version="1" id="x"><source channel="c" min="30" max="0"/></gauge>',
     emptyRange: '<gauge version="1" id="x"><source channel="c" min="5" max="5"/></gauge>',
+    floatOverflowMin: '<gauge version="1" id="x"><source channel="c" min="-1e39" max="5"/></gauge>',
+    floatOverflowSpan: '<gauge version="1" id="x"><source channel="c" min="-3e38" max="3e38"/></gauge>',
+    floatOverflowAttr: doc('<face start-angle="1e39" sweep="-1e39" radius="4096"/><needle pivot-radius="922" width="901"/>'),
+    hugeFormats: doc('<labels format="%.99999999f"/><readout format="%99999999f"/><peak format="%99.99f"/>'),
     unknownContent: '<gauge version="1" id="x" future-attr="whatever">' + src +
         '<hologram depth="3" shimmer="true"/><needle width="9" glow="#ff0000"/></gauge>',
     dampingClamp: '<gauge version="1" id="x"><source channel="c" min="0" max="10" damping="5"/></gauge>',

@@ -426,11 +426,11 @@ The hub never flashes, just as the built-in hub never has.
 | Unknown element or attribute | Ignored (forward compatibility) |
 | Unknown major `version` | File rejected; fall back to default face |
 | Missing required attribute | File rejected; fall back to default face |
-| `max <= min` | File rejected; fall back to default face |
+| `max <= min`, or a span too large for a float | File rejected; fall back to default face |
 | Number out of documented range | Clamped, warning logged (a negative `sweep` is clamped to −360…−1) |
 | Band range outside source range | Clamped to the source range |
 | Malformed colour | Documented default substituted, warning counted |
-| `format` other than literal text, `%%` and exactly one `%f`/`%e`/`%g` (flags, width and precision allowed) | Previous value kept (normally the default), warning counted |
+| `format` other than literal text, `%%` and exactly one `%f`/`%e`/`%g` (flags allowed, and a width and precision of at most two digits each) | Previous value kept (normally the default), warning counted |
 | Unknown font | LVGL default font (`montserrat_14`) used; logged on the serial console only |
 | More than 8 bands, 4 titles or 4 alerts | Extras dropped, warning each |
 | Shape slot or part outside its parent | Ignored (as an unknown element) |

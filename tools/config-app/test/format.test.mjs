@@ -48,10 +48,10 @@ test('formatNumber matches C printf', () => {
 });
 
 test('checkFormat allows exactly one float conversion', () => {
-    for (const good of ['%.1f', '%g', '%e', '%5.2f psi', '%.0f%%', 'x%-+ #08.3Gy']) {
+    for (const good of ['%.1f', '%g', '%e', '%5.2f psi', '%.0f%%', 'x%-+ #08.3Gy', '%99.99f']) {
         assert.equal(checkFormat(good), null, good);
     }
-    for (const bad of ['%d', '%s', '%.1f %.1f', 'abc', '%%', '%lf', '%', '%.1', '%*f']) {
+    for (const bad of ['%d', '%s', '%.1f %.1f', 'abc', '%%', '%lf', '%', '%.1', '%*f', '%.100f', '%.99999999f', '%99999999f']) {
         assert.notEqual(checkFormat(bad), null, bad);
     }
 });

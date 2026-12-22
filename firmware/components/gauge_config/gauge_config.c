@@ -261,7 +261,7 @@ static bool attr_float(const xml_tag_t *tag, const char *name, float *out)
 
     char  *endp = NULL;
     double v    = strtod(buf, &endp);
-    if (endp == buf || !isfinite(v)) {
+    if (endp == buf || !isfinite((float)v)) { /* 1e39 is a finite double but not a finite float */
         return false;
     }
 
@@ -308,12 +308,13 @@ static bool format_is_safe(const char *fmt)
         while (*p == '-' || *p == '+' || *p == ' ' || *p == '#' || *p == '0') {
             p++;
         }
-        while (*p >= '0' && *p <= '9') {
+        /* Two digits at most: "%.99999999f" would have printf build a 100 MB string. */
+        for (int n = 0; n < 2 && *p >= '0' && *p <= '9'; n++) {
             p++;
         }
         if (*p == '.') {
             p++;
-            while (*p >= '0' && *p <= '9') {
+            for (int n = 0; n < 2 && *p >= '0' && *p <= '9'; n++) {
                 p++;
             }
         }
@@ -412,11 +413,17 @@ static float clampf(float v, float lo, float hi, uint16_t *warnings)
 }
 
 /* Reads a non-negative pixel dimension, clamping absurd values rather than rejecting. */
+/*
+ * Largest pixel size. Well past anything a 466 px panel can show, and below the 922 px radius at
+ * which LVGL 9.4's circle masks start to write past their buffer.
+ */
+#define MAX_PX 900.0f
+
 static void attr_px(const xml_tag_t *tag, const char *name, uint16_t *out, uint16_t *warnings)
 {
     float v;
     if (attr_float(tag, name, &v)) {
-        *out = (uint16_t)clampf(v, 0.0f, 4096.0f, warnings);
+        *out = (uint16_t)clampf(v, 0.0f, MAX_PX, warnings);
     }
 }
 
@@ -543,7 +550,7 @@ static gauge_config_err_t parse_source(const xml_tag_t *tag, gauge_config_t *cfg
     }
 
     /* An inverted or empty scale has no sensible rendering, so this is a hard error. */
-    if (!(cfg->source.max > cfg->source.min)) {
+    if (!(cfg->source.max > cfg->source.min) || !isfinite(cfg->source.max - cfg->source.min)) {
         return GAUGE_CONFIG_ERR_BAD_RANGE;
     }
 

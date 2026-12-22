@@ -148,6 +148,22 @@ static void test_rejections(void)
               == GAUGE_CONFIG_ERR_BAD_RANGE,
           "zero-width range");
 
+    /* Finite as a double but not as the float it is stored in. */
+    CHECK(gauge_config_parse("<gauge version=\"1\" id=\"x\">"
+                             "<source channel=\"c\" min=\"-1e39\" max=\"5\"/></gauge>", 0, &cfg)
+              == GAUGE_CONFIG_ERR_MISSING_REQUIRED,
+          "min beyond float");
+    CHECK(gauge_config_parse("<gauge version=\"1\" id=\"x\">"
+                             "<source channel=\"c\" min=\"-3e38\" max=\"3e38\"/></gauge>", 0, &cfg)
+              == GAUGE_CONFIG_ERR_BAD_RANGE,
+          "span beyond float");
+    CHECK(gauge_config_parse("<gauge version=\"1\" id=\"x\"><source channel=\"c\" min=\"0\" max=\"5\"/>"
+                             "<face start-angle=\"1e39\" radius=\"4096\"/></gauge>", 0, &cfg)
+              == GAUGE_CONFIG_OK,
+          "start angle beyond float is ignored");
+    CHECK(cfg.face.start_angle == 225.0f, "start angle was %f", (double)cfg.face.start_angle);
+    CHECK(cfg.face.radius_px == 900, "radius was %u", cfg.face.radius_px);
+
     CHECK(gauge_config_parse(NULL, 0, &cfg) == GAUGE_CONFIG_ERR_INVALID_ARG, "null xml");
     CHECK(gauge_config_parse(MINIMAL, 0, NULL) == GAUGE_CONFIG_ERR_INVALID_ARG, "null cfg");
 }
@@ -266,6 +282,8 @@ static void test_unsafe_formats_rejected(void)
         {"%.0f psi", true},   {"%.1f%%", true},     {"%s", false},        {"%n", false},
         {"%d", false},        {"%", false},         {"%%", false},        {"no conversion", false},
         {"%f %f", false},     {"%.1f%", false},     {"%lf", false},       {"%*f", false},
+        /* A huge precision or width would take the memory, or the time, of the whole gauge. */
+        {"%99.99f", true},    {"%.99999999f", false}, {"%99999999f", false}, {"%.100f", false},
     };
 
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
