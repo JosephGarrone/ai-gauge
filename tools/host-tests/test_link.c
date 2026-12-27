@@ -67,6 +67,17 @@ static void test_beacons(void)
               "\"mood\":true,\"theme\":\"dark\"}");
     CHECK(b.bright == 50 && b.has_dimmer && b.lights == 1);
 
+    /* The boost alarm: either way, absent, and anything else as none. */
+    b = parse("{\"t\":\"obd\",\"ver\":1,\"seq\":4,\"night\":false,\"baro\":101.8,\"boost_alarm\":\"over\"}");
+    CHECK(b.boost_alarm == NET_SVC_BOOST_ALARM_OVER && b.has_baro && b.night == 0);
+    b = parse("{\"t\":\"obd\",\"boost_alarm\":\"under\",\"bright\":62}");
+    CHECK(b.boost_alarm == NET_SVC_BOOST_ALARM_UNDER && b.bright == 62);
+    CHECK(parse(full).boost_alarm == NET_SVC_BOOST_ALARM_NONE);
+    b = parse("{\"t\":\"obd\",\"boost_alarm\":\"overdue\"}");
+    CHECK(b.boost_alarm == NET_SVC_BOOST_ALARM_NONE);
+    b = parse("{\"t\":\"obd\",\"boost_alarm\":true}");
+    CHECK(b.boost_alarm == NET_SVC_BOOST_ALARM_NONE);
+
     /* Out of range or malformed reads as unknown. */
     b = parse("{\"t\":\"obd\",\"bright\":101,\"dimmer\":100.5,\"lights\":\"yes\"}");
     CHECK(b.bright == -1 && !b.has_dimmer && b.lights == -1);

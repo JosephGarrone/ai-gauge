@@ -102,6 +102,7 @@ since its controls would show the old values. Code: `firmware/main/settings_api.
 | `pressure_decimals` | `"auto"`, `"0"`, `"1"`, `"2"` | Faces |
 | `temp_step` | `"1"`, `"10"` | Faces |
 | `show_peak` | bool | Faces |
+| `boost_alarm` | bool: show the display's boost alarm on a boost face | Faces |
 | `trend` | `"30"`, `"60"`, `"120"` (s) | Faces |
 | `show_fps` | bool | System |
 | `map_v_lo`, `map_v_hi` | V at the range's ends | Calibrate |
@@ -224,7 +225,7 @@ with nothing configured on either side:
   sent to each gauge it already knows, to the gauge's telemetry port (UDP 5005):
 
   ```json
-  {"t":"obd","ver":1,"seq":7,"bright":62,"dimmer":41.5,"lights":true,"night":false,"baro":101.8}
+  {"t":"obd","ver":1,"seq":7,"bright":62,"dimmer":41.5,"lights":true,"night":false,"baro":101.8,"boost_alarm":"over"}
   ```
 
   - `bright` is the display's own panel brightness, 0-100, and is left out when the display does
@@ -250,9 +251,13 @@ with nothing configured on either side:
     treats anything else as left out. While one has arrived in the last 5 s, an absolute MAP
     sensor's `boost` is `map` − `baro`; otherwise it is `map` − the gauge's zero (auto-zero or
     stored), as without a display. A gauge-reference sensor ignores it.
+  - `boost_alarm` is the display's over/underboost alarm while it stands: `"over"` or `"under"`. Left
+    out when there is none, or the alarm is switched off on the display. A gauge whose face reads
+    boost shows a banner until a beacon comes without it, or 5 s after the last beacon, unless its
+    own `boost_alarm` setting is off. [ADR 0024](adr/0024-boost-alarm-from-display.md).
 
   `dimmer` and `lights` were added to version 1 (2026-12-04), `baro` on 2026-12-09, `night` on
-  2026-12-15: they are optional, so a gauge that
+  2026-12-15, `boost_alarm` on 2026-12-28: they are optional, so a gauge that
   ignores them and a display that does not send them both still work. A receiver ignores keys it
   does not know, and treats a value it cannot read (out of range, wrong type) as left out. A change
   is sent at once (at most five beacons a second); for `baro` a change is 0.2 kPa or more.

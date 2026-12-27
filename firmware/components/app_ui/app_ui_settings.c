@@ -860,6 +860,17 @@ static void peak_changed_cb(lv_event_t *e)
     app_ui_priv_apply_gauge_prefs();
 }
 
+static void boost_alarm_changed_cb(lv_event_t *e)
+{
+    uint32_t idx = lv_buttonmatrix_get_selected_button(lv_event_get_target(e));
+    if (idx > 1) {
+        return;
+    }
+    app_settings_set_boost_alarm(idx == 1);
+    app_settings_commit();
+    app_ui_priv_apply_boost_alarm();
+}
+
 static void trend_changed_cb(lv_event_t *e)
 {
     uint32_t idx = lv_buttonmatrix_get_selected_button(lv_event_get_target(e));
@@ -881,6 +892,8 @@ static void build_readout_prefs(lv_obj_t *p)
     segmented(p, k_temp_map, (uint32_t)set->temp_step, temp_step_changed_cb);
     caption(p, "Peak figure");
     segmented(p, k_badge_map, set->show_peak ? 1 : 0, peak_changed_cb);
+    caption(p, "Boost alarm");
+    segmented(p, k_onoff_map, set->boost_alarm ? 1 : 0, boost_alarm_changed_cb);
     caption(p, "Trend history");
     segmented(p, k_trend_map, (uint32_t)set->trend_window, trend_changed_cb);
 }
@@ -1642,6 +1655,9 @@ void app_ui_settings_changed(const app_settings_t *before)
     if (set->pressure_decimals != before->pressure_decimals || set->temp_step != before->temp_step ||
         set->show_peak != before->show_peak || set->trend_window != before->trend_window) {
         app_ui_priv_apply_gauge_prefs();
+    }
+    if (set->boost_alarm != before->boost_alarm) {
+        app_ui_priv_apply_boost_alarm();
     }
     if (set->pixel_shift != before->pixel_shift) {
         app_ui_priv_apply_pixel_shift();

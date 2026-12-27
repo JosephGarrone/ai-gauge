@@ -256,6 +256,21 @@ void app_ui_set_engine_running(bool running);
  */
 void app_ui_set_link(const app_settings_dim_input_t *in);
 
+/** What the boost alarm banner says. */
+typedef enum {
+    APP_UI_BOOST_ALARM_NONE = 0,
+    APP_UI_BOOST_ALARM_UNDER,
+    APP_UI_BOOST_ALARM_OVER,
+} app_ui_boost_alarm_t;
+
+/**
+ * @brief The OBD Display's over/underboost alarm (docs/networking.md, `boost_alarm`; ADR 0024).
+ *
+ * Shown as a banner on the dial while the face reads boost and Settings → Faces → Boost alarm is
+ * on. Pass NONE when it clears or the beacons stop. Call from the LVGL task.
+ */
+void app_ui_set_boost_alarm(app_ui_boost_alarm_t alarm);
+
 /** @brief The brightness the panel should be at now, before the engine-off screen's own dimming. */
 uint8_t app_ui_panel_brightness(void);
 

@@ -741,6 +741,12 @@ static void link_timer_cb(lv_timer_t *t)
         in.night      = b.night;
     }
     app_ui_set_link(&in);
+
+    app_ui_boost_alarm_t boost = APP_UI_BOOST_ALARM_NONE;
+    if (in.linked && b.boost_alarm != NET_SVC_BOOST_ALARM_NONE) {
+        boost = b.boost_alarm == NET_SVC_BOOST_ALARM_OVER ? APP_UI_BOOST_ALARM_OVER : APP_UI_BOOST_ALARM_UNDER;
+    }
+    app_ui_set_boost_alarm(boost);
     net_svc_set_panel_level(app_ui_panel_level());
 }
 

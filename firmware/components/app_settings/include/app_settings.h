@@ -88,6 +88,7 @@ typedef struct {
     app_settings_decimals_t  pressure_decimals;  /**< Boost and other pressure readouts. */
     app_settings_temp_step_t temp_step;          /**< EGT and other temperature readouts. */
     bool                     show_peak;          /**< The peak figure under the readout. */
+    bool                     boost_alarm;        /**< The OBD Display's boost alarm, on a boost dial. */
     app_settings_trend_t     trend_window;       /**< Sparkline history. */
     app_settings_shift_t     pixel_shift;        /**< Burn-in protection. */
     bool                     engine_off_screen;  /**< Go dark with a drifting notice when the engine stops. */
@@ -135,6 +136,9 @@ void app_settings_set_temp_step(app_settings_temp_step_t step);
 
 /** @brief Update whether the peak figure is shown, in memory. */
 void app_settings_set_show_peak(bool show);
+
+/** @brief Update whether the OBD Display's boost alarm shows on a boost dial, in memory. */
+void app_settings_set_boost_alarm(bool show);
 
 /** @brief Update the sparkline window in memory. Out-of-range values are ignored. */
 void app_settings_set_trend_window(app_settings_trend_t w);

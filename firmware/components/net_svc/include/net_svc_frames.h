@@ -21,6 +21,13 @@ extern "C" {
 #define NET_SVC_BARO_MIN_KPA 60.0
 #define NET_SVC_BARO_MAX_KPA 110.0
 
+/** The display's over/underboost alarm (ADR 0024). */
+typedef enum {
+    NET_SVC_BOOST_ALARM_NONE = 0,
+    NET_SVC_BOOST_ALARM_UNDER,
+    NET_SVC_BOOST_ALARM_OVER,
+} net_svc_boost_alarm_t;
+
 /** What one beacon carried. A field the beacon left out reads as unknown. */
 typedef struct {
     int     bright; /**< The display panel's brightness, 0-100, or -1. */
@@ -30,6 +37,7 @@ typedef struct {
     int8_t  night;  /**< The dash's own illumination: 1 night, 0 day, -1 unknown. */
     bool    has_baro;
     float   baro;   /**< Barometric pressure boost is worked out against, kPa absolute, when has_baro. */
+    net_svc_boost_alarm_t boost_alarm; /**< The boost alarm standing on the display, or none. */
     uint8_t src[4]; /**< The sender's IPv4 address, filled in by the receiver, not the parser. */
 } net_svc_link_beacon_t;
 

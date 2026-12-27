@@ -148,12 +148,13 @@ size_t settings_api_get(char *buf, size_t len)
         "{\"brightness\":%u,\"show_fps\":%s,\"rotation\":\"%s\",\"fps_cap\":\"%s\","
         "\"pixel_shift\":\"%s\",\"engine_off_screen\":%s,\"dim_source\":\"%s\","
         "\"dim_level_dark\":%u,\"dim_level_bright\":%u,\"dim_read_dark\":%.1f,\"dim_read_bright\":%.1f,"
-        "\"pressure_decimals\":\"%s\",\"temp_step\":\"%s\",\"show_peak\":%s,\"trend\":\"%s\"",
+        "\"pressure_decimals\":\"%s\",\"temp_step\":\"%s\",\"show_peak\":%s,\"boost_alarm\":%s,\"trend\":\"%s\"",
         (unsigned)set.brightness, set.show_fps ? "true" : "false", k_rotation[set.rotation],
         k_fps_cap[set.fps_cap], k_shift[set.pixel_shift], set.engine_off_screen ? "true" : "false",
         k_dim[set.dim_source], (unsigned)m->level_dark, (unsigned)m->level_bright,
         m->dimmer_dark_x10 / 10.0, m->dimmer_bright_x10 / 10.0, k_decimals[set.pressure_decimals],
-        k_temp[set.temp_step], set.show_peak ? "true" : "false", k_trend[set.trend_window]);
+        k_temp[set.temp_step], set.show_peak ? "true" : "false", set.boost_alarm ? "true" : "false",
+        k_trend[set.trend_window]);
 
     sensor_hub_cal_t cal;
     sensor_hub_get_cal(&cal);
@@ -263,6 +264,7 @@ static bool stage(const char *form, staged_t *st, const faces_t *faces, char *ms
     BOOL("show_fps", st->set.show_fps);
     BOOL("engine_off_screen", st->set.engine_off_screen);
     BOOL("show_peak", st->set.show_peak);
+    BOOL("boost_alarm", st->set.boost_alarm);
 
     /* Levels and the dimmer's ends: range-checked here, as the gauge's own steppers keep them. */
     static const struct {
@@ -376,6 +378,7 @@ esp_err_t settings_api_set(const char *form, char *msg, size_t msg_len)
     app_settings_set_pressure_decimals(n->pressure_decimals);
     app_settings_set_temp_step(n->temp_step);
     app_settings_set_show_peak(n->show_peak);
+    app_settings_set_boost_alarm(n->boost_alarm);
     app_settings_set_trend_window(n->trend_window);
     app_settings_set_pixel_shift(n->pixel_shift);
     app_settings_set_engine_off_screen(n->engine_off_screen);

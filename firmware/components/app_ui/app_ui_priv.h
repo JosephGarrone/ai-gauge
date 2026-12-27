@@ -28,6 +28,9 @@ void app_ui_priv_apply_pixel_shift(void);
 /** The engine-off screen setting changed: leave the screen if it was just turned off. */
 void app_ui_priv_apply_engine_off(void);
 
+/* Show or remove the boost alarm banner, from the alarm, the face and the setting. */
+void app_ui_priv_apply_boost_alarm(void);
+
 /** Set the panel to app_ui_panel_brightness(), unless the engine-off screen holds it dark. */
 void app_ui_priv_apply_brightness(void);
 

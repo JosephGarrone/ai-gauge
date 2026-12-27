@@ -82,6 +82,10 @@ static struct {
 
     /* What the OBD Display's beacon last said (app_ui_set_link); link.linked false means none. */
     app_settings_dim_input_t link;
+    app_ui_boost_alarm_t     boost_alarm;   /**< What the display's alarm says. */
+    app_ui_boost_alarm_t     boost_shown;   /**< What the banner says; NONE while there is none. */
+    lv_obj_t                *boost_banner;  /**< On the dial. Exists only while shown. */
+    bool                     boost_face;    /**< The face on screen reads boost. */
     int                      preview_level; /**< A level the settings page is showing, or -1. */
 
     /* Engine-off screen, on lv_layer_top(). Exists only while shown. */
@@ -513,6 +517,65 @@ void app_ui_set_link(const app_settings_dim_input_t *in)
     }
 }
 
+/* --------------------------------------------------------------- boost alarm ------ */
+
+/*
+ * A solid banner between the scale's numerals and the readout, over the face's icon, which every
+ * shipped boost face has there. Solid, because it has to stop the eye without reading the scale; it
+ * does not flash, so it costs one repaint when it appears and one when it goes, plus the pixels
+ * where the needle passes under it. Red for over, amber for under, as the dial's own zones.
+ */
+#define BOOST_BANNER_Y       (-72) /* centre, from the dial's centre */
+#define BOOST_COLOR_OVER     0xcc2626
+#define BOOST_COLOR_UNDER    0xffb000
+
+static bool channel_is_boost(const char *channel)
+{
+    return strcmp(channel, "boost") == 0 || strcmp(channel, "gauge.boost") == 0 ||
+           strcmp(channel, "engine.boost_pressure") == 0;
+}
+
+void app_ui_priv_apply_boost_alarm(void)
+{
+    bool                 on   = s.boost_face && app_settings_get()->boost_alarm;
+    app_ui_boost_alarm_t want = on ? s.boost_alarm : APP_UI_BOOST_ALARM_NONE;
+    if (want == s.boost_shown || s.dial == NULL) {
+        return;
+    }
+
+    if (want == APP_UI_BOOST_ALARM_NONE) {
+        lv_obj_delete(s.boost_banner);
+        s.boost_banner = NULL;
+        s.boost_shown  = want;
+        return;
+    }
+
+    if (s.boost_banner == NULL) {
+        s.boost_banner = lv_label_create(s.dial);
+        if (s.boost_banner == NULL) {
+            return; /* boost_shown is unchanged, so the next beacon tries again */
+        }
+        lv_obj_set_style_text_font(s.boost_banner, &lv_font_montserrat_24, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(s.boost_banner, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_radius(s.boost_banner, 8, LV_PART_MAIN);
+        lv_obj_set_style_pad_hor(s.boost_banner, 10, LV_PART_MAIN);
+        lv_obj_set_style_pad_ver(s.boost_banner, 5, LV_PART_MAIN);
+        lv_obj_align(s.boost_banner, LV_ALIGN_CENTER, 0, BOOST_BANNER_Y);
+    }
+    bool over = want == APP_UI_BOOST_ALARM_OVER;
+    lv_label_set_text(s.boost_banner, over ? "OVERBOOST" : "UNDERBOOST");
+    lv_obj_set_style_bg_color(s.boost_banner, lv_color_hex(over ? BOOST_COLOR_OVER : BOOST_COLOR_UNDER),
+                              LV_PART_MAIN);
+    lv_obj_set_style_text_color(s.boost_banner, over ? lv_color_white() : lv_color_black(), LV_PART_MAIN);
+    s.boost_shown = want;
+}
+
+void app_ui_set_boost_alarm(app_ui_boost_alarm_t alarm)
+{
+    s.boost_alarm = alarm;
+    app_ui_priv_apply_boost_alarm();
+}
+
 /* ------------------------------------------------------------- firmware update ------ */
 
 /*
@@ -738,6 +801,7 @@ esp_err_t app_ui_create(const gauge_config_t *cfg, const board_profile_t *board)
     s.board          = board;
     s.engine_running = true;
     strlcpy(s.unit, cfg->source.unit, sizeof(s.unit));
+    s.boost_face = channel_is_boost(cfg->source.channel);
 
     app_ui_priv_apply_rotation(app_settings_get()->rotation);
     app_ui_priv_apply_fps_cap(app_settings_get()->fps_cap);
@@ -856,6 +920,7 @@ esp_err_t app_ui_set_config(const gauge_config_t *cfg)
 
     s.gauge = replacement;
     strlcpy(s.unit, cfg->source.unit, sizeof(s.unit));
+    s.boost_face = channel_is_boost(cfg->source.channel);
     gauge_render_set_alert_cb(s.gauge, s.alert_cb, s.alert_cb_user);
     app_ui_priv_apply_gauge_prefs();
     gauge_render_parent_moved(s.gauge); /* built where the tile is now, but say so anyway */
@@ -867,6 +932,10 @@ esp_err_t app_ui_set_config(const gauge_config_t *cfg)
     /* The new gauge objects were created after the badge, so lift it back on top. */
     if (s.fps_badge != NULL) {
         lv_obj_move_foreground(s.fps_badge);
+    }
+    app_ui_priv_apply_boost_alarm();
+    if (s.boost_banner != NULL) {
+        lv_obj_move_foreground(s.boost_banner);
     }
 
     settings_set_gauge_info(cfg);

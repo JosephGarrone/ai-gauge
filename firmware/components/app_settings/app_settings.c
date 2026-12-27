@@ -29,6 +29,7 @@ static const char *KEY_GAUGE      = "gauge";
 static const char *KEY_PRESS_DEC  = "pdec";
 static const char *KEY_TEMP_STEP  = "tstep";
 static const char *KEY_SHOW_PEAK  = "showpeak";
+static const char *KEY_BOOST_ALARM = "boostalarm";
 static const char *KEY_TREND      = "trend";
 static const char *KEY_SHIFT      = "shift";
 static const char *KEY_ENGINE_OFF = "engoff";
@@ -54,6 +55,7 @@ static app_settings_t s_settings = {
     .pressure_decimals = APP_SETTINGS_DECIMALS_AUTO,
     .temp_step         = APP_SETTINGS_TEMP_STEP_1,
     .show_peak         = false,
+    .boost_alarm       = true,
     .trend_window      = APP_SETTINGS_TREND_60S,
     .pixel_shift       = APP_SETTINGS_SHIFT_3MIN,
     .engine_off_screen = true,
@@ -127,6 +129,9 @@ esp_err_t app_settings_init(void)
     }
     if (nvs_get_u8(h, KEY_SHOW_PEAK, &u8) == ESP_OK) {
         s_settings.show_peak = (u8 != 0);
+    }
+    if (nvs_get_u8(h, KEY_BOOST_ALARM, &u8) == ESP_OK) {
+        s_settings.boost_alarm = (u8 != 0);
     }
     if (nvs_get_u8(h, KEY_TREND, &u8) == ESP_OK && u8 < APP_SETTINGS_TREND_COUNT) {
         s_settings.trend_window = (app_settings_trend_t)u8;
@@ -253,6 +258,14 @@ void app_settings_set_show_peak(bool show)
     if (show != s_settings.show_peak) {
         s_settings.show_peak = show;
         s_dirty              = true;
+    }
+}
+
+void app_settings_set_boost_alarm(bool show)
+{
+    if (show != s_settings.boost_alarm) {
+        s_settings.boost_alarm = show;
+        s_dirty                = true;
     }
 }
 
@@ -384,6 +397,9 @@ esp_err_t app_settings_commit(void)
     }
     if (err == ESP_OK) {
         err = nvs_set_u8(h, KEY_SHOW_PEAK, s_settings.show_peak ? 1 : 0);
+    }
+    if (err == ESP_OK) {
+        err = nvs_set_u8(h, KEY_BOOST_ALARM, s_settings.boost_alarm ? 1 : 0);
     }
     if (err == ESP_OK) {
         err = nvs_set_u8(h, KEY_TREND, (uint8_t)s_settings.trend_window);

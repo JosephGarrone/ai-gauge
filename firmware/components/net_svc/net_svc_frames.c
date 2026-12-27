@@ -68,6 +68,7 @@ void net_svc_frame_parse_beacon(const char *json, net_svc_link_beacon_t *out)
     out->night      = -1;
     out->has_baro   = false;
     out->baro       = 0.0f;
+    out->boost_alarm = NET_SVC_BOOST_ALARM_NONE;
 
     const char *v = json_value(json, "bright");
     if (v != NULL) {
@@ -115,6 +116,15 @@ void net_svc_frame_parse_beacon(const char *json, net_svc_link_beacon_t *out)
             out->night = 1;
         } else if (json_word_is(v, "false")) {
             out->night = 0;
+        }
+    }
+
+    v = json_value(json, "boost_alarm");
+    if (v != NULL) {
+        if (json_word_is(v, "\"over\"")) {
+            out->boost_alarm = NET_SVC_BOOST_ALARM_OVER;
+        } else if (json_word_is(v, "\"under\"")) {
+            out->boost_alarm = NET_SVC_BOOST_ALARM_UNDER;
         }
     }
 }
